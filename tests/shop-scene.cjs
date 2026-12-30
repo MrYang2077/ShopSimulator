@@ -176,6 +176,9 @@ function test() {
       const shape = T3(lot);
       const district = shopDistrict({ cityData, s: {} }, lot);
       assert.equal(district.street, lot.street);
+      let greenLayout;
+      const ground=shopLevel(shape);
+      const blocks=district.blocks.map(b=>({...b,cy:b.y+(b.shop?-1:1)*b.d/2}));
       assert.equal(district.blocks.filter((b) => b.shop).length, lot.shops.length - 1);
       assert(district.blocks.every((b) => [b.x, b.y, b.w, b.d].every(Number.isFinite)));
       for (let spin = 0; spin < 4; spin++) {
@@ -184,6 +187,27 @@ function test() {
           { left: 0, top: 165, width: 432, height: 310 },
           { spin, zoom: 1, dx: 0, dy: 0 },
         );
+        if(!district.mall&&district.floor!==2){
+          const sites=blocks.filter(b=>cam.depth([b.x,b.cy])<=cam.depth([ground.w/2,ground.h/2])+.5);
+          const plants=shopPlantings(ground,district,false,cam,sites);
+          const coords=plants.map(p=>[p.x,p.y,p.k]).sort();
+          if(greenLayout)assert.deepEqual(coords,greenLayout);
+          greenLayout=coords;
+          for(const {x,y,k,bush} of plants){
+            const [px,py]=cam.pixel([x,y],-.24);
+            // 树冠外缘与根部都不能穿过主店地板或台基。
+            for(const dir of [-1,1])for(const dy of [0,bush?1.7:3.1]){
+              const pt=cam.world(px+dir*1.3*k*cam.m,py-dy*k*cam.m,-.24);
+              assert(!z5(ground.poly,...pt));
+            }
+          }
+          if(cam.c<0){
+            const facade={x:ground.w/2,cy:district.road+district.width+3.8,w:6,d:4};
+            const row=shopPlantings(ground,{...district,blocks:[]},false,cam,[facade]);
+            const tree=row.find(p=>p.y>district.road&&p.x===ground.w/2);
+            assert(tree&&!tree.bush&&tree.layer===1,"对街树冠应画在后方建筑之前的视野内");
+          }
+        }
         for (const point of [...shape.poly, ...shape.doors, [shape.w * 0.43, shape.h * 0.39]]) {
           for (const z of [0, 2.42]) {
             const [x, y] = cam.pixel(point, z);

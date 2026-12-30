@@ -84,6 +84,49 @@ function shopDistrict(p, lot) {
     spin: neighbors.some((n) => n.x < 0) ? 1 : 2,
   };
 }
+// 绿化位置固定在地面坐标。按四个等距视角中树冠最靠近地板的边缘留出空隙。
+function shopPlantings(shape,area,edit,cam,sites){
+  const {road,width,map}=area,plants=[];
+  const {depth,s,c}=cam;
+  // 包括当前镜头隐藏的楼体，保证换方向时树木落点不变。
+  const footprints=area.blocks.map(site=>[site.x,site.y+(site.shop?-1:1)*site.d/2,site.w/2,site.d/2]);
+  // 树冠的最高点和左右半宽，以绘制树的单位为准。使用最低视角，旋转时不挪树。
+  const setback=(k,bush)=>.18+k*((bush?1.7:3.1)/.59+1.3)*Math.SQRT1_2;
+  function add(x,y,k,flower,bush){
+    if(shape.doors.some(([a,b])=>Math.hypot(x-a,y-b)<1.25+k))return;
+    if(plants.some(p=>Math.hypot(p.x-x,p.y-y)<(k+p.k)*1.12))return;
+    if(y>=road+width&&x>shape.w+.25-k&&x<shape.w+1.47+k)return;
+    if(footprints.some(([a,b,w,d])=>Math.hypot(Math.max(0,Math.abs(x-a)-w),Math.max(0,Math.abs(y-b)-d))<k*.78+.1))return;
+    let layer=sites.length;
+    for(const [index,site] of sites.entries()){
+      const dx=x-site.x,dy=y-site.cy;
+      // 树根在可见外墙前就后画。楼后方只在投影相交时参与遮挡。
+      if(dx*Math.sign(s)>site.w/2 || dy*Math.sign(c)>site.d/2)continue;
+      const span=(Math.abs(c)*site.w+Math.abs(s)*site.d)/2;
+      if(Math.abs(c*dx-s*dy)<span+1.3*k)layer=Math.min(layer,index);
+    }
+    plants.push({x,y,k,flower,bush,layer,rank:depth([x,y])});
+  }
+  for(let i=-8;i<=8;i++){
+    const x=shape.w*.5+i*3.21;
+    const bush=edit||i%3===0,k=bush ? .49 : .72+Math.abs(i%3)*.11;
+    add(x,-setback(k,bush)-Math.abs(i%2)*.27,k,(i+map)%4===0,bush);
+    const low=i%2!==0;
+    add(x,road+width+(low ? .45 : .67),low ? .43 : .71,!low&&(i+map)%3===0,low);
+  }
+  for(const side of [-1,1]){
+    if(shape.doors.slice(1).some(d=>(d[0]<shape.w/2?-1:1)===side))continue;
+    for(let i=0;i<5&&i*1.83-2<shape.h-.35;i++){
+      const x=(side<0?0:shape.w)+side*(setback(.48,true)+.18*Math.abs(Math.sin(i)));
+      add(x,i*1.83-2,.48,i%4===2,true);
+    }
+  }
+  for(const site of area.blocks)if(site.tree){
+    const x=site.x+site.w*.32;
+    if(x< -2.9||x>shape.w+2.9)add(x,road-.54,.59,false,false);
+  }
+  return plants.sort((a,b)=>a.layer-b.layer||a.rank-b.rank);
+}
 function shopGarden(g, cam, shape, edit, district) {
   if(district?.mall||district?.floor===2)return venueGallery(g,cam,shape,district);
   const { pixel, m, pitch, up, depth, world, rect: q, c, s } = cam;
@@ -215,7 +258,10 @@ function shopGarden(g, cam, shape, edit, district) {
     if (i % 2 === 0) tile(i, road + width * 0.5, 1.12, 0.065, "#ffe7a7");
   const cross = shape.w + 0.25;
   for (let j = 0.22; j < width - 0.12; j += 0.38) tile(cross, road + j, 1.22, 0.21, "#eee6d7");
-  const sites = area.blocks.slice();
+  const centerDepth=depth([shape.w*.5,shape.h*.5]);
+  const sites=area.blocks.map(site=>({...site,cy:site.y+(site.shop?-1:1)*site.d/2}))
+    .filter(site=>depth([site.x,site.cy])<=centerDepth+.5)
+    .sort((a,b)=>depth([a.x,a.cy])-depth([b.x,b.cy]));
   const sign = (x, y, title, accent, h = 1.46) => {
     const [u, v] = P(x, y, h),
       size = Math.min(m * 0.395, 20);
@@ -237,40 +283,19 @@ function shopGarden(g, cam, shape, edit, district) {
     g.font = "bold " + size + 'px "Microsoft YaHei",sans-serif';
     g.fillText(title, u, v, size * 4.96);
   };
-  const addTree = (x, y, k, flower, bush) => {
-    if (!visible(...P(x, y), m * 3)) return;
-    seed = area.seed + Math.round(x * 457 + y * 785);
-    tree(...P(x, y), m * k, flower, bush);
+  const plants=shopPlantings(shape,area,edit,cam,sites);
+  let cursor=0;
+  const paintTrees=layer=>{
+    while(cursor<plants.length&&plants[cursor].layer<=layer){
+      const {x,y,k,flower,bush}=plants[cursor++];
+      tree(...P(x,y),m*k,flower,bush);
+    }
   };
-  // Trees and roadside planting use a stable local origin.
-  for (let i = -8; i <= 8; i++) {
-    const x = shape.w * 0.5 + i * 3.21;
-    addTree(
-      x,
-      -1.47 - (i % 2) * 0.73,
-      0.72 + Math.abs(i % 3) * 0.11,
-      (i + map) % 4 === 0,
-      edit || i % 3 === 0,
-    );
-    if (i % 2 === 0) addTree(x, road + width + 0.97, 0.74, (i + map) % 3 === 0, false);
-    if (i % 2 !== 0) addTree(x, road + width + 0.48, 0.47, false, true);
-  }
-  for (let k of [-1, 1])
-    for (let i = 0; i < 5; i++)
-      if (!shape.doors.slice(1).some(d => (d[0] < shape.w/2 ? -1 : 1) === k) && i*1.83-2 < shape.h-0.35)
-      addTree(
-        (k < 0 ? -0.91 : shape.w + 0.91) + k * Math.sin(i) * 0.3,
-        i * 1.83 - 2,
-        0.52,
-        i % 4 === 2,
-        true,
-      );
-  for (const site of sites.sort((a, b) => depth([a.x, a.y]) - depth([b.x, b.y]))) {
+  for (const [index,site] of sites.entries()) {
+    paintTrees(index);
     const { x, y, w, d, name, shop } = site;
-    if (!visible(...P(x, y), m * 8)) continue;
-    const direction = shop ? 1 : -1;
-    const origin = [x, y - (direction * d) / 2];
-    if (depth(origin) > depth([shape.w * 0.5, shape.h * 0.5]) + 0.5) continue;
+    const origin = [x,site.cy];
+    if (!visible(...P(...origin),m*(Math.max(w,d)+7))) continue;
     const h = shop ? 3.24 : 3.55 + Math.min(3, (site.floors || 2) * 0.52);
     const seedColor = Array.from(name || "").reduce((a, c) => a + c.charCodeAt(0), map);
     const col =
@@ -369,8 +394,8 @@ function shopGarden(g, cam, shape, edit, district) {
         map === 11 ? "#9392a1" : "#d59667",
         0.091,
       );
-    if (site.tree) addTree(x + w * 0.32, y + 0.36, 0.62, false, false);
   }
+  paintTrees(sites.length);
   if (area.street && c < 0 && !edit) {
     const x = shape.w * 0.5 + (s > 0 ? -1 : 1) * 0.28;
     sign(x, road - 0.28, area.street, "#377965", 3.24);

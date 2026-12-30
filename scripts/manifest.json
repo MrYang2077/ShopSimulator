@@ -73,7 +73,7 @@
   "src/33-CounterService.js": "d3f3d7f9ed7b738fd4ee3bd9e4859d0a2f413862d4936fa6be9820d8dc1a2a73",
   "src/34-OpeningFees.js": "48e2f1a2a49ff6dc5d5166b844fb8f593498b7d79942a14be981f1c0e8809359",
   "src/35-ShopGeometry.js": "daa6f471ebba3489e832b08bd396b5b1799a9dab54f6312f6aeeec2485c49233",
-  "src/36-ShopStreet.js": "fe327710006ebe111ea2c4c484ea801fc126bbcad32623e6de3d41c153fefd8c",
+  "src/36-ShopStreet.js": "67032bc8af260ee7fbc845671ffe0aeacf0622153c2bda9bf5cb852baf70086a",
   "src/37-ShopScene.js": "ba498743c48bf062aec819558c87ce388e3626c4b92e0eb407bf425094121b0f",
   "src/38-ShopHome.js": "439519c2e486fb797386cffbb067bbcc70c8517789698ca1df2161a8a2b2fd46",
   "src/39-Hourly.js": "2573b97c9d17ba7f053ab60828a84d766fa9abecb70e31548264345651522b4e",
@@ -93,7 +93,7 @@
   "tests/shop-catalog.cjs": "0d0f916b577288f67090ce1027117943e92b6412286c56059067ba56e696056f",
   "tests/shop-fixes.cjs": "72da8ca385fe7dec7e3b058bcdefb765ac6475a80278af4519f5c5aa72c9c90f",
   "tests/shop-ops.cjs": "7c32f1704de2365463fb549b73e1f1dd3ea18d150418a69e4dec1afdbb995bf3",
-  "tests/shop-scene.cjs": "230d35843007f9411c3678f3abd174509bd7e9e85a1de1a755204ef2577b3151",
+  "tests/shop-scene.cjs": "2f2a11fb143d9627bce04c151e13b66e3c3b87b1cac1d13455692729dcb52823",
   "tests/shop-update.cjs": "b064e09745ae3a7b365346dc6ac5a6c07438c42ec4098aec1d085e38b37f5aea",
   "web/template.html": "61776e5b8f22597680ad02745287dd1ea0d3ea53d39b121569afe3294a1bb644"
 }

@@ -672,3 +672,11 @@ node scripts/project.cjs 记录 "<改动和原因>" "<验证结果、存档影�
 - 将源码、模板、引擎工程、测试、工具和资料拆分到 src、web、cocos、tests、scripts、docs。需求表迁至 docs/requirements.xlsx，保留旧记录。构建产物由脚本生成，五个网页与原版逐字节相同。原中文目录仅供旧存档续玩和备份，浏览器进度不会由 Git 同步。未构建 Cocos 或测试抖音真机。
 - 已构建网页与 Play.ts，生成演示，五组 Node 回归通过，已检查 dist 下五个试玩文件。
 - 建立迁入基线，共 97 个文件。基线见 scripts/manifest.json。
+
+### 2026-12-30 16:12:10（北京时间） · 修复店内地板与街对面楼体切断树冠
+
+- src/36-ShopStreet.js 按树冠投影留出店边空隙，避开邻楼、店门及斑马线，树与邻楼按前后关系绘制。tests/shop-scene.cjs 增加四向树冠、落点稳定性和对街遮挡检查。在隔离 Edge 中查看青禾路四个方向及长堤街大兴横公寓两处铺面。未改经营规则及存档结构，未验证 Cocos 与抖音真机。
+- 已构建网页与 Play.ts，生成演示，五组 Node 回归通过，已检查 dist 下五个试玩文件。
+- 与上次记录相比有 2 个文件变化，详见下方。
+  - 更新 src/36-ShopStreet.js
+  - 更新 tests/shop-scene.cjs
