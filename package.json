@@ -1,0 +1,16 @@
+{
+  "name": "shop-simulator",
+  "version": "0.16.0",
+  "private": true,
+  "description": "开店模拟器 · 单店营业版",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node scripts/build.cjs && node scripts/demos.cjs",
+    "test": "node scripts/project.cjs test",
+    "check": "node scripts/project.cjs check",
+    "release": "node scripts/project.cjs release",
+    "record": "node scripts/project.cjs record"
+  }
+}
