@@ -751,3 +751,10 @@ node scripts/project.cjs 记录 "<改动和原因>" "<验证结果、存档影�
 - 仅写入记录，本次命令未自动构建或测试。
 - 与上次记录相比有 1 个文件变化，详见下方。
   - 更新 docs/handoff.md
+
+### 2026-12-31 10:01:46（北京时间） · 添加仓库级环境初始化配置 .agents/environment.json
+
+- ShopSimulator 零第三方依赖且需要构建生成 dist/*.html 与 cocos/assets/scripts/Play.ts；新增 .agents/environment.json 自动执行 node scripts/build.cjs && node scripts/demos.cjs，连续运行两次验证幂等通过，此前全量五组回归测试通过，不影响玩法与存档。
+- 仅写入记录，本次命令未自动构建或测试。
+- 与上次记录相比有 1 个文件变化，详见下方。
+  - 新增 .agents/environment.json

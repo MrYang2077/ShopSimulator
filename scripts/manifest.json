@@ -1,6 +1,8 @@
 {
+  ".agents/environment.json": "e37e94ee332c15da719a248b665b34833bfb5b711f0417cadbd9c33ee22de8a8",
   ".gitattributes": "d621a851123636655b73b39f8cfbd3e3c61703e2f888b783b135b5015d1ddb57",
   ".gitignore": "87e09d6dce1f54aad96c1ce6297dcad5ba014f89bd25f865642b8dcde38052b4",
+  "README.md": "8b35b627db02aee980346b1f8180a31bd8d89304cb10796146fbadf20c0a4a7a",
   "cocos/assets/Main.scene": "28fbf784eb60c4c5fdc08d9b6fb047c3ff336b28a60ae1b6bcc4f01d95e21fa7",
   "cocos/assets/Main.scene.meta": "506d4064f35d6813a93dd66ed113a414629fd00c49e6f3c331a2c487cd9285d4",
   "cocos/assets/scripts/Play.ts.meta": "71610076eedc517e71289f84847891e945d2702a18e80e5a000918fa44dbe6a7",
@@ -35,7 +37,6 @@
   "docs/screenshots/street-notebook.png": "1d082c24a23d4749afb5481044266401d1cba48ff46133b2234d949d9a082b8d",
   "docs/screenshots/traffic-and-rent.html": "b0cabc37ee6881cffc3a90bd0b451555c9d0c96b7dc54d67d848837074d7722a",
   "package.json": "978296e0c375c21127ebb3a4b9c3fb7eca0d4ffc8503af14db37198a3fef2e15",
-  "README.md": "8b35b627db02aee980346b1f8180a31bd8d89304cb10796146fbadf20c0a4a7a",
   "scripts/build.cjs": "5a58ad9c0913ff80f97c40af4dabec736ca249a59b72d18e34a7a02638e57326",
   "scripts/demos.cjs": "bde8a0a1f4675ebdd04f224d14f353613fdc5c6ed5754b32d68cbe781fa41ea8",
   "scripts/project.cjs": "988b94ddeb4cc74f86e280d8f7bbdf41e90d8a8574d9d179a2d000fc13bf622b",
