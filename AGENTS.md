@@ -744,3 +744,10 @@ node scripts/project.cjs 记录 "<改动和原因>" "<验证结果、存档影�
   - 更新 src/52-AutoFit.js
   - 更新 tests/shop-ops.cjs
   - 更新 tests/shop-scene.cjs
+
+### 2026-12-31 09:48:37（北京时间） · 记录选址与营业客流的五项待优化问题
+
+- 仅补充 docs/handoff.md。已核对客流与订单公式，尚未调整玩法，未运行游戏回归，不影响存档。
+- 仅写入记录，本次命令未自动构建或测试。
+- 与上次记录相比有 1 个文件变化，详见下方。
+  - 更新 docs/handoff.md
