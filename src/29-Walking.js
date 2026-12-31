@@ -43,7 +43,7 @@ var Walking = class {
     let o = this.p,
       i = (n - o.dx) / o.z,
       s = (e - o.dy) / o.z;
-    this.select([i, s], "地图选点 \xB7 " + Math.round(i) + " / " + Math.round(s) + " 米", 15);
+    this.select([i, s], "地图选点（已标记终点）", 15);
   }
   gate(n, e) {
     let o = n.estate.gates[e];
@@ -277,7 +277,7 @@ var Walking = class {
         this.path.length ? this.fit() : this.near(),
       ),
       a(367, 163, 52, 40, "＋", () => n.zoom(n.z * 1.5)),
-      a(367, 208, 52, 40, "－", () => n.zoom(n.z / 1.5)),
+      a(367, 208, 52, 40, "\u2212", () => n.zoom(n.z / 1.5)),
       n.hits.push([0, o, 432, 152, () => {}]),
       n.box(0, o, 432, 177, 22, "#fff8e9", "#684832"));
     let c = this.report;
@@ -312,7 +312,7 @@ var Walking = class {
         c
           ? v3(this.path) + " 米    \xB7    步行 " + (c.until - c.at) + " 分钟"
           : this.end
-            ? "可直接改点，按每分钟 75 米计算用时"
+            ? "可直接改点，按每分钟 75 米估算用时"
             : "点楼栋测到楼门（绿点），点院门只测到门口",
         20,
         o + (c ? 48 : 61),
@@ -347,7 +347,7 @@ var Walking = class {
         o + 86,
         246,
         48,
-        "查看路线",
+        "查看路线笔记",
         () => {
           (l(), n.book.open(n.lot.id, 3));
         },
@@ -364,7 +364,7 @@ var Walking = class {
         () => this.measure(),
         !!f,
       );
-    } else a(170, o + 86, 246, 48, "查看全区选点", n.overview, !0);
+    } else a(170, o + 86, 246, 48, "缩小看全区", n.overview, !0);
   }
 };
 

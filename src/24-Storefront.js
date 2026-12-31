@@ -116,7 +116,7 @@ var m7 = () => ({ query: "", kind: "", order: 0, offset: 0 }),
                 a.text("共 " + z.length + " 间", 18, R - 17, 14, X),
                 a.text(
                   P.kind === $8
-                    ? "步行至院门 \u2264 60 米"
+                    ? "步行至院门 60 米内"
                     : n === "notes"
                       ? "点门牌查看笔记"
                       : n === "live"
@@ -442,7 +442,7 @@ function G8(t) {
     [
       [
         g ? "\u2713 实测面积" : "招租约 " + p2(o).advert + " ㎡",
-        g ? o.area + " ㎡" : "实地看铺",
+        g ? o.area + " ㎡" : "实地量房",
         () => t.lease.inspect(() => t.locate(o)),
       ],
       e.sign
@@ -454,7 +454,7 @@ function G8(t) {
           ],
       [
         e.walks[o.id] ? "\u2713 步行距离" : "步行距离",
-        e.walks[o.id] ? e.walks[o.id] + " 米" : "地图选点",
+        e.walks[o.id] ? e.walks[o.id] + " 米" : "去测距离",
         () => t.walk.start(),
       ],
     ].forEach(([x, v, w], k) => {
@@ -467,10 +467,10 @@ function G8(t) {
     let b = !e.sign && e.market?.shops[o.shop.networkId]?.sale;
     if (e.sign) {
       (a(15, p + 109, 198, 38, "＋ 记一笔", () => t.book.memo(o.id), l1, D),
-        a(219, p + 109, 198, 38, "查看本铺笔记", () => t.book.open(o.id, 0, 0, !1, "", () => t.locate(o)), v1, X));
+        a(219, p + 109, 198, 38, "查看本店笔记", () => t.book.open(o.id, 0, 0, !1, "", () => t.locate(o)), v1, X));
     } else if (b) {
       (a(15, p + 109, 130, 38, "看店内", () => seeInside(t, o, () => t.locate(o)), D, "white"),
-        a(151, p + 109, 130, 38, "交接清单", () => t.owner(o.shop.networkId), v1, X),
+        a(151, p + 109, 130, 38, "联系原店主", () => t.owner(o.shop.networkId), v1, X),
         a(287, p + 109, 130, 38, "＋ 记一笔", () => t.book.memo(o.id), l1, D));
     } else {
       (a(15, p + 109, 198, 38, "看店内", () => seeInside(t, o, () => t.locate(o)), D, "white"),
@@ -518,14 +518,14 @@ function G8(t) {
     } else if (!t.pickedShop) {
       (n.box(15, tipY, 402, 46, 13, "#fff6de", "#c79a66"),
         n.icon("shop", 37, tipY + 23, 20, D),
-        n.text("点地图挑空铺/转让铺，或点找铺浏览", 56, tipY + 23, 14, X, "left", !0, 260),
+        n.text("点地图挑空铺或转让铺，也可点找铺浏览", 56, tipY + 23, 14, X, "left", !0, 260),
         n.text("找铺", 378, tipY + 23, 14, D, "right"),
         n.icon("arrow", 392, tipY + 23, 16, D),
         n.hit(15, tipY, 402, 46, t.list));
     } else {
       let curLease = e.leases[o.id],
         hintTxt = d2(curLease)
-          ? "条件已问齐 · 可谈价看合同"
+          ? "租约已问齐 · 可谈价看合同"
           : curLease?.checked
             ? "已量房 · 建议蹲点或问房东"
             : "点定位看详情与实地量房";
@@ -539,7 +539,7 @@ function G8(t) {
     }
     r &&
       !learningShop(t) && l - (t.dy + 422) > 134 &&
-      n.text("点建筑查周边客源，点橙/紫圆点看铺位", 216, tipY - 18, 13, q, "center", !1);
+      n.text("点建筑查周边客源，点橙色或紫色圆点看铺位", 216, tipY - 18, 13, q, "center", !1);
   }
   t.box(0, l + 3, 432, 90, 14, "#fffaf0", "#654433");
   let u = [

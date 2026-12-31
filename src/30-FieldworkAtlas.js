@@ -59,7 +59,7 @@ var Ae = "#fff2d9",
           v = x ? 4 : 6,
           w = x ? 3 : 4;
         (s.text(
-          "选择" + (i < 2 ? "开始" : "结束") + (x ? "分钟（5分步进）" : "小时"),
+          "选择" + (i < 2 ? "开始" : "结束") + (x ? "分钟（每 5 分钟）" : "小时"),
           20,
           y + 237,
           16,
@@ -86,7 +86,7 @@ var Ae = "#fff2d9",
         ([
           ["现在起两小时", n2(r, 1440), n2(r + 120, 1440)],
           ["早高峰", 420, 540],
-          ["午餐", 660, 810],
+          ["午高峰", 660, 810],
           ["晚高峰", 1020, 1170],
           ["全天", 0, 1440],
         ].forEach(([P, T, E], O) => {
@@ -115,7 +115,7 @@ var Ae = "#fff2d9",
         s.paper.text(
           h
             ? u
-              ? b(l) + " 00:00\u201323:59  \xB7  24 小时  \xB7  48 段"
+              ? b(l) + " 00:00\u201323:59  \xB7  全天 24 小时"
               : "等待 " + c + " 分钟   蹲点 " + h + " 分钟"
             : "请选择不同的起止时间",
           30,
@@ -139,7 +139,7 @@ var Ae = "#fff2d9",
         ),
           f > 0 &&
             s.text(
-              "跨 " + f + " 次零点，生活费与利息合计 \xA5" + (v2(s.s) * f).toLocaleString("en-US"),
+              "跨 " + f + " 天，生活费与利息合计 \xA5" + (v2(s.s) * f).toLocaleString("en-US"),
               30,
               y + 597,
               13,
@@ -194,7 +194,7 @@ var Ae = "#fff2d9",
               if (Object.values(s.s.leases).some((ls) => ls.offerUntil && ls.offerUntil > r && a >= ls.offerUntil))
                 expList.push("部分房东报价将过期");
               if (Object.values(s.s.deadlines).some((dl) => dl > r && a >= dl))
-                expList.push("部分铺位抢租截止将到期");
+                expList.push("部分热门铺位即将被抢租");
               if (expList.length)
                 return s.popup(
                   "蹲点期间有期限将到期",
@@ -283,7 +283,7 @@ var Ae = "#fff2d9",
             T < 284 &&
               (s.box(15, 121, 402, 151, 16),
               s.text("分时客流", 30, 144, 16),
-              s.text("按住滑看", 105, 144, 12, D),
+              s.text("左右滑看", 105, 144, 12, D),
               s.text(
                 a
                   ? "最高 " + f1(f.at) + "\u2013" + f1(f.until) + "  \xB7  " + f.total + " 人次"
@@ -304,7 +304,7 @@ var Ae = "#fff2d9",
               S = [D, "#326681", "#a65a14"];
             (s.text("年龄分布", 30, w + 22, 15),
               s.text(
-                u ? "每段 30 分钟，共 48 段" : "每段 30 分钟，末段按实际时长",
+                u ? "每半小时统计一次" : "每半小时统计，末段按实际时长",
                 401,
                 w + 22,
                 12,
@@ -342,7 +342,7 @@ var Ae = "#fff2d9",
                     [S ?? 0, Math.max(1, b.n, b.opposite ?? 0) - (S ?? 0)],
                     [L, "#eee0cc"],
                   ),
-                  s.text(S == null ? "无测点" : S + " 人次", 400, B, 14, L, "right"));
+                  s.text(S == null ? "暂无数据" : S + " 人次", 400, B, 14, L, "right"));
               }),
               s.text(b.axis[0] + " " + b.a, 30, 524, 15, D, "left", !0, 178),
               s.text(b.axis[1] + " " + b.b, 400, 524, 15, "#326681", "right", !0, 178),
@@ -417,7 +417,7 @@ var Ae = "#fff2d9",
       let e = (i, s) => "本侧 " + i + " 人次" + (s == null ? "" : "   对侧 " + s + " 人次"),
         o = [
           n.label + "  \xB7  " + e(n.n, n.opposite),
-          n.opposite == null ? "未找到正对的人行道，不推算对侧数据。" : "",
+          n.opposite == null ? "街对面暂无人行道数据。" : "",
           n.minors != null ? "0\u201317 岁  \xB7  " + e(n.minors, n.acrossMinors) : "",
           n.schoolTrips != null ? "上学与放学  \xB7  " + e(n.schoolTrips, n.acrossTrips) : "",
           n.axis[0] + " " + n.a + " 人次   " + n.axis[1] + " " + n.b + " 人次",
@@ -2638,7 +2638,7 @@ function o9(t, n, e, o) {
           s >= 3 &&
             T(
               ...j(s1, c1),
-              Y.preparing ? "筹备中" : R.has(Y) ? "已拉黑" : "已租",
+              Y.preparing ? "筹备中" : R.has(Y) ? "不愿再谈" : "已租",
               11,
               "#715a4d",
               !1,
@@ -2902,7 +2902,7 @@ function o9(t, n, e, o) {
         n1 = t2(40, (j.shop.width - 0.45) * s),
         i1 = t2(20, (j.shop.depth - 1.8) * s),
         s1 = n1 > 24 && i1 >= 13,
-        c1 = H ? (s1 ? "已租" : "租") : Y ? (s1 ? "转让" : "转") : j.shop.duplex ? (s1?"双层":"双") : j.shop.floor===2 ? "2F" : s1 ? "招租" : "租";
+        c1 = H ? (s1 ? "已租" : "占") : Y ? (s1 ? "转让" : "转") : j.shop.duplex ? (s1?"双层":"双") : j.shop.floor===2 ? "2F" : s1 ? "招租" : "租";
       (i.save(),
         i.translate(F, I),
         i.rotate(t1),

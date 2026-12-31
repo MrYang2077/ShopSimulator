@@ -685,7 +685,7 @@ var OpsLive = class {
       if (!a.exiting && a.seg === a.seatIndex) {
         if(a.state==="toGrill"){
           a.state="grilling";a.carry=false;a.wait=3600;
-          this.spawnFloat(a.pt,"自己烤制","info");
+          this.spawnFloat(a.pt,"自助烤制","info");
         }else if(a.state==="grilling")a.state="ready";
         a.seated = true;
         a.facing = opsVector(a.chair.at, a.chair.table || a.station.at);
@@ -937,7 +937,7 @@ function drawOpsOverlayInScene(g, cam, shape, layout, s, live, now) {
       g.font = 'bold 11px "Microsoft YaHei",sans-serif';
       g.textAlign = "center";
       g.textBaseline = "middle";
-      g.fillText("故障 · 修", 0, -1);
+      g.fillText("设备故障", 0, -1);
       g.restore();
     }
   }
@@ -974,7 +974,7 @@ function drawOpsOverlayInScene(g, cam, shape, layout, s, live, now) {
     for (const a of live.actors) {
       if (!onStorey(shape,a.pt[0]) || a.kind !== "rider" || a.outside || a.settled || !(a.tickets?.length >= 2)) continue;
       const [x, y] = pixel(a.pt, 1.46);
-      const labelText = "取 " + a.tickets.length + " 单";
+      const labelText = "取" + a.tickets.length + "单";
       g.save();
       g.font = 'bold 11px "Microsoft YaHei",sans-serif';
       const tw = Math.max(46, g.measureText(labelText).width + 14);

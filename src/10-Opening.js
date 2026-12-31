@@ -19,14 +19,14 @@ var v6 = (t) => S2(t.seed, t.mapId),
             : [
                 [570, "平日"],
                 [1800, "平日清晨"],
-                [2 * 1440 + 360, "赶早集"],
-                [7 * 1440 + 360, "赶早集"],
+                [2 * 1440 + 360, "开局赶早集"],
+                [7 * 1440 + 360, "下个早集"],
               ];
         this.p.popup(
           "选择开局日期",
           e
             ? "4、5、7、8、10 月是旺季，12 月到次年 2 月是淡季。节假日山门客流大增。"
-            : "每月逢三、八赶集，05:00 开集，13:00 散集。早上六点开局可以赶上集市高峰。",
+            : "每月逢三、八赶集，05:00 开集，13:00 散集。早上六点开局正好赶上集市高峰。",
           ...o.map(([i, s]) => [
             y1(i).split(" ")[0] + " " + f1(i) + " \xB7 " + s,
             () => {
@@ -45,7 +45,7 @@ var v6 = (t) => S2(t.seed, t.mapId),
         let e = this.p,
           [o, i, s] = C0[this.person],
           r = () =>
-            e.withLoading("正在布置" + o5[this.map].title, () => {
+            e.withLoading("正在走入" + o5[this.map].title, () => {
               let l = this.fromGame ? e.s : this.auto,
                 a = l && v6(l).id === o5[this.map].id ? v6(l).variant + 1 : 0,
                 c = o5[this.map].id,
@@ -68,7 +68,7 @@ var v6 = (t) => S2(t.seed, t.mapId),
                 o5[this.map].title +
                 (this.startAt === 570 ? "" : " \xB7 " + y1(this.startAt)) +
                 `
-新游戏会替换当前自动进度，三个手动存档保留。`,
+新开一局会覆盖当前自动存档，三个手动存档会保留。`,
               ["确认开局", r],
               ["再考虑一下", () => {}],
             )
@@ -116,7 +116,7 @@ var v6 = (t) => S2(t.seed, t.mapId),
         (o.calc.open = !1));
     }
     resume(e) {
-      this.p.withLoading(e.done ? "正在整理复盘" : "正在恢复街区", () => this.p.load(e));
+      this.p.withLoading(e.done ? "正在整理经营复盘" : "正在回到街区", () => this.p.load(e));
     }
     draw() {
       let e = this.p;
@@ -194,17 +194,17 @@ var v6 = (t) => S2(t.seed, t.mapId),
           ),
           d("继续游戏", () => this.resume(r)))
         : (this.text("第一家店，开在哪儿？", 216, f + 14, 21, X, "center"),
-          this.text("逛街找铺、蹲点数人，和房东谈个好价钱。", 216, f + 48, 15, q, "center", !1),
+          this.text("走街找铺、蹲点看客流，盘下属于你的小店。", 216, f + 48, 15, q, "center", !1),
           d("新游戏", () => this.setup()));
       let u = () => {
-        if (!l) return e.toast("还没有手动存档，可在创业账本中保存");
+        if (!l) return e.toast("还没有手动存档，进游戏点左上角余额打开账本可保存");
         this.screen = "saves";
       };
       (r
         ? (this.button(30, f + 158, 180, 48, "新游戏", () => this.setup(), v1, X, 16),
           this.button(222, f + 158, 180, 48, "读取存档", u, "white", X, 16))
         : this.button(30, f + 158, 372, 48, "读取存档", u, "white", X, 16),
-        this.text("V0.16    \xB7    进度保存在本机", 216, f + 239 + s * 0.32, 13, q, "center", !1));
+        this.text("V0.16    \xB7    存档保存在当前浏览器", 216, f + 239 + s * 0.32, 13, q, "center", !1));
     }
     manual() {
       let e = this.p;
@@ -237,14 +237,14 @@ var v6 = (t) => S2(t.seed, t.mapId),
                 "读取存档 " + (i + 1) + "？",
                 t8(o) +
                   `
-读取后将替换自动进度，手动存档保留。`,
+读取后会替换当前自动存档，三个手动存档不受影响。`,
                 ["确认读取", () => this.resume(o)],
                 ["取消", () => {}],
               ),
             ));
         }),
-        this.text("在游戏内点余额，进入账本即可手动保存。", 216, 585, 15, q, "center", !1),
-        this.button(17, 618, 398, 51, "返回主菜单", () => (this.screen = "home"), "white", D));
+        this.text("在游戏内点左上角余额打开账本，即可手动保存。", 216, 585, 15, q, "center", !1),
+        this.button(17, 618, 398, 51, "回到主菜单", () => (this.screen = "home"), "white", D));
     }
     create() {
       let e = this.p,
@@ -308,14 +308,14 @@ var v6 = (t) => S2(t.seed, t.mapId),
             g + (y ? 18 : 65),
             v,
             41,
-            locked?m+" · 未解锁":m,
+            locked?m+"（未解锁）":m,
             () => {
-              if(locked)return this.p.toast("先在津口老街开门营业，再解锁其他地图");
+              if(locked)return this.p.toast("先在津口老街开门营业，再解锁其他街区");
               (this.map !== plan && (this.startAt = 570), (this.map = plan));
             },
             locked?"#e6dfd1":this.map === plan ? D : "white",
             locked?"#786f63":this.map === plan ? "white" : X,
-            locked?12:15,
+            locked?11.5:15,
           );
         }),
         [8, 9].includes(o5[this.map].id) &&
@@ -330,8 +330,8 @@ var v6 = (t) => S2(t.seed, t.mapId),
             X,
             14,
           ),
-        this.text(this.unlocked?o5[this.map].trait:"首店课堂 · 从找铺到开门，跟着 12 步提示操作", 20, g + 128, 14, q, "left", !1, this.unlocked?248:390),
-        this.button(14, g + 153 + i, 404, 50, this.unlocked?"开始游戏":"去津口老街开第一家店", this.newRun, D, "white", 19));
+        this.text(this.unlocked?o5[this.map].trait:"首店课堂 · 从找铺到开业，12 步带你开第一家店", 20, g + 128, 14, q, "left", !1, this.unlocked?248:390),
+        this.button(14, g + 153 + i, 404, 50, this.unlocked?"出发开店":"去津口老街开第一家店", this.newRun, D, "white", 19));
     }
   };
 

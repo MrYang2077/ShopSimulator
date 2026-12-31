@@ -8,20 +8,20 @@ var Lease = class extends Paper {
         r = p2(i);
       if (!s.checked) {
         o.popup(
-          "实地看铺",
+          "实地量房",
           i.title +
             " \xB7 招租信息写着约 " +
             r.advert +
             ` ㎡
-测面积、面宽、进深和层高，核对上下水、供电、排烟、明火及外摆条件。
-实地看铺约需 25 分钟。`,
+测量面积、面宽、进深和层高，核对上下水、供电、排烟、明火及外摆条件。
+实地量房约需 25 分钟。`,
           [
-            "进店看铺  \xB7  25 分钟",
+            "进店量房  \xB7  25 分钟",
             () => {
               o.pay(25, 0) &&
                 ((s.checked = !0),
                 this.note(
-                  "实地看铺",
+                  "实地量房",
                   "实测 " +
                     i.area +
                     " ㎡ \xB7 招租约 " +
@@ -57,7 +57,7 @@ var Lease = class extends Paper {
         return;
       }
       this.page(() => {
-        (this.head("实地看铺  /  " + y1(o.s.time), i.title, e, 131),
+        (this.head("实地量房  /  " + y1(o.s.time), i.title, e, 131),
           this.box(15, 99, 402, 203, 18),
           this.text("实测面积", 34, 128, 14, q),
           this.text(i.area + " ㎡", 33, 163, 28, D),
@@ -114,15 +114,15 @@ var Lease = class extends Paper {
           this.text(r.exhaust + " \xB7 " + (p.fire ? "允许明火" : "禁用明火"), 32, 429, 14, X),
           this.text("营业 " + y0(p) + " \xB7 " + v0(p), 32, 456, 14, X),
           this.text(o.guide.visible(i), 32, 485, 13, r1, "left", !0, 362),
-          this.text(s.asked.includes(0) ? c4(p) : "物业费是否另收，联系房东问房租", 32, 508, 13, q),
+          this.text(s.asked.includes(0) ? c4(p) : "物业费是否另收，可联系房东询问", 32, 508, 13, q),
           this.button(15, 540, 193, 57, "联系房东", this.open),
-          this.button(217, 540, 200, 57, "查铺史与隐患", o.guide.study, U1),
+          this.button(217, 540, 200, 57, "查铺与隐患", o.guide.study, U1),
           this.button(
             15,
             617,
             124,
             49,
-            "查看店内",
+            "看店内",
             () => seeInside(o, i, () => this.inspect(e)),
             l1,
             D,
@@ -205,7 +205,7 @@ var Lease = class extends Paper {
             this.text("问过的内容会自动记在本店笔记里", 216, h - 19, 13, q, "center", !1)),
           a)
         ) {
-          (this.button(15, 566 + c, 402, 52, "看其他空铺", o.list),
+          (this.button(15, 566 + c, 402, 52, "看其他铺位", o.list),
             this.button(15, 630 + c, 402, 49, "回到地图", o.close, "white", q));
           return;
         }
@@ -244,7 +244,7 @@ var Lease = class extends Paper {
             574 + c,
             195,
             39,
-            r.checked ? "查看实测" : "实地看铺",
+            r.checked ? "查看量房" : "实地量房",
             () => this.inspect(() => this.open()),
             "white",
             D,
@@ -294,7 +294,7 @@ var Lease = class extends Paper {
         baseUntil <= o.time ||
         e.popup(
           "留铺 72 小时",
-          "定金 \xA52,000，签约可抵扣。保留至原截止时间或 72 小时后，取更晚时间。过期不退。交定金后锁定当前报价，期间不能签其他铺。",
+          "定金 \xA52,000，签约可抵扣。至少为你留铺 72 小时（原截止更晚则按原时间），逾期不退。付定金后会锁定当前报价，期间不能签其他铺。",
           [
             "确认付定金",
             () => {
@@ -622,7 +622,7 @@ var Lease = class extends Paper {
 按房东当前月租 ` +
         K1(o.rent) +
         (r.annual ? "（年付）" : "") +
-        ` 试探，不提交草稿。房东可能挽留让价，也可能拒绝，态度差时甚至会终止洽谈。
+        ` 试探，不会提交当前报价。房东可能挽留让价，也可能拒绝，态度差时甚至会终止洽谈。
 每次挂牌限一次，耗时 15 分钟。` +
         (i.patience < 28
           ? `
@@ -697,7 +697,7 @@ var Lease = class extends Paper {
         y,
         b,
         (x
-          ? `有证据已失效，请重新核对报价。
+          ? `有调查记录已过期，请重新核对报价。
 `
           : "") + (b[e].valid ? "" : m),
       );
@@ -859,6 +859,7 @@ var Lease = class extends Paper {
           "right",
         ));
       let M = (z, Z, V, _, J, C, S) => {
+        let shortZ = Z === "月租" ? "月租" : "转让费";
         (this.box(15, z, 402, 81 + k, 14),
           this.text(Z, 29, z + 18 + k / 3, 15),
           this.text("点金额直接输入", 403, z + 18 + k / 3, 12, q, "right", !1));
@@ -870,13 +871,13 @@ var Lease = class extends Paper {
             R,
             104,
             B,
-            Z + "减 " + J,
+            shortZ + "减 " + J,
             () => C(Math.max(Z === "月租" ? 100 : 0, V - J)),
             l1,
             D,
             14,
           ),
-          this.button(304, R, 104, B, Z + "加 " + J, () => C(Math.min(_, V + J)), "#ffe9bb", Q1, 14));
+          this.button(304, R, 104, B, shortZ + "加 " + J, () => C(Math.min(_, V + J)), "#ffe9bb", Q1, 14));
       };
       (M(
         208 + k,

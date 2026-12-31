@@ -431,7 +431,7 @@ function drawHourly(page, site, scroll, tab, day, chooseDay) {
         y += 70;
       }
       page.text(
-        "折月工资 " + K(totalMonthly) + (totalMonthly > baseMonthly ? "（含加班）" : ""),
+        "预计月薪 " + K(totalMonthly) + (totalMonthly > baseMonthly ? "（含加班）" : ""),
         22,
         y + 22,
         14,
@@ -509,7 +509,7 @@ function drawHourly(page, site, scroll, tab, day, chooseDay) {
       y += 179;
     }
     page.text(
-      "折月工资 " + K(totalMonthly) + (totalMonthly > baseMonthly ? "（含加班）" : ""),
+      "预计月薪 " + K(totalMonthly) + (totalMonthly > baseMonthly ? "（含加班）" : ""),
       22,
       y + 24,
       14,

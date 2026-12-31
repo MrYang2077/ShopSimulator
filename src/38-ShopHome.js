@@ -511,7 +511,7 @@ function openShopScene(page) {
         if (s.time >= ops.dayCloseAt) {
           ops.speed = 3;
           p.dirty = true;
-          return p.toast("已加速收尾，最后一批顾客离场后日结", "info");
+          return p.toast("已加速收尾，送完最后几桌就打烊结算", "info");
         }
         const rec = opsCloseDay(s, lot);
         liveCtrl?.reset();
@@ -524,7 +524,7 @@ function openShopScene(page) {
         54,
         156,
         32,
-        h5(s) ? "⏱ 施工至 " + A1(room.until) : "整备 · " + A1(s.time),
+        h5(s) ? "⏱ 施工至 " + A1(room.until) : "▶ 开门 · " + A1(s.time),
         h5(s)
           ? () => page.wait(room.until)
           : () => {
@@ -560,7 +560,7 @@ function openShopScene(page) {
       opened
         ? "开业账单"
         : operating
-          ? "总览 · " + (ops.phase === "open" ? K(opsNetRev) : opsWarns.length ? opsWarns.length + "提醒" : "正常")
+          ? "总览 · " + (ops.phase === "open" ? K(opsNetRev) : opsWarns.length ? opsWarns.length + "提醒" : "顺畅")
           : "总览 · " + (report.blocked.length ? report.blocked.length + "待办" : "就绪"),
       opened ? () => page.bill(0) : () => openShopHub(page, 0),
       (!opened && !operating && report.blocked.length) || (operating && opsWarns.some((w) => w.urgent))
@@ -579,7 +579,7 @@ function openShopScene(page) {
       94,
       55,
       34,
-      "全景",
+      "复位",
       () => {
         view = { ...Y0(), spin: view.spin, pitch: 0.66 };
         fitScene();
@@ -610,19 +610,19 @@ function openShopScene(page) {
         ];
       } else if (ops.faults.length) {
         todo = [
-          "设备故障：" + ops.faults[0].name + " 降产能 · 点此维修",
+          "设备故障：" + ops.faults[0].name + " 出餐变慢 · 点此维修",
           () =>
             p.popup(
               "维修故障设备 · " + ops.faults[0].name,
-              "不修会导致出餐产能下降 25%。",
-              ["急修当日恢复（" + K(ops.faults[0].urgentCost) + "）", () => opsRepairFault(p, ops.faults[0], true)],
-              ["预约次日平价修（" + K(ops.faults[0].normalCost) + "）", () => opsRepairFault(p, ops.faults[0], false)],
+              "不修会导致出餐速度下降 25%。",
+              ["今日抢修（" + K(ops.faults[0].urgentCost) + "）", () => opsRepairFault(p, ops.faults[0], true)],
+              ["明日平价修（" + K(ops.faults[0].normalCost) + "）", () => opsRepairFault(p, ops.faults[0], false)],
               ["稍后再说", () => {}],
             ),
         ];
       } else if (ops.phase === "prep") {
         todo = [
-          y1Full(s.time) + " 整备就绪 · 点击正式开门营业 ›",
+          y1Full(s.time) + " 开店准备就绪 · 点此开门营业 ›",
           () => {
             const err = opsStartDay(s, lot);
             err ? p.toast(err, "warn") : (p.dirty = true, p.toast("正式开门迎客！", "ok"));
@@ -645,11 +645,11 @@ function openShopScene(page) {
       }
     } else if (opened) {
       todo = [
-        "开业大吉 · 点击正式开门迎客（进入第三阶段） ›",
+        "开业大吉 · 点击正式开门迎客 ›",
         () => {
           if (enterOperations(p)) {
             page.open();
-            p.toast("已进入第三阶段！整备后点下方「开门营业」开始迎客", "ok");
+            p.toast("开张准备就绪！核对菜单和排班后，点下方横幅即可开门营业", "ok");
           }
         },
       ];
@@ -695,7 +695,7 @@ function openShopScene(page) {
         3,
       );
     label(
-      operating || opened ? todo[0] : "[" + doneMods + "/5] " + todo[0],
+      operating || opened ? todo[0] : "筹备 " + doneMods + "/5 · " + todo[0],
       58,
       q + 24,
       14,
@@ -707,7 +707,7 @@ function openShopScene(page) {
     }
     const dock = operating
       ? [
-          ["营运", () => openOpsHub(page, 0), 0],
+          ["营业", () => openOpsHub(page, 0), 0],
           ["菜单", () => page.stockTab(0), 1],
           [
             "装修",
@@ -715,8 +715,8 @@ function openShopScene(page) {
               if (ops.faults.length) {
                 return p.popup(
                   "店内装修与设备维护",
-                  "当前有 " + ops.faults.length + " 台设备故障降产能。",
-                  ["维修故障设备（" + ops.faults[0].name + "）", () => opsRepairFault(p, ops.faults[0], true)],
+                  "当前有 " + ops.faults.length + " 台设备故障，出餐变慢。",
+                  ["今日抢修（" + ops.faults[0].name + " · " + K(ops.faults[0].urgentCost) + "）", () => opsRepairFault(p, ops.faults[0], true)],
                   ["进入店内装修改造", page.design],
                 );
               }
@@ -725,7 +725,7 @@ function openShopScene(page) {
             2,
           ],
           ["团队", () => page.teamTab(0), 3],
-          ["门店", () => openStoreManageHub(page, 0), 4],
+          ["账务", () => openStoreManageHub(page, 0), 4],
         ]
       : opened
         ? [

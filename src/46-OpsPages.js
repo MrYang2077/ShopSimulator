@@ -10,7 +10,7 @@ function opsLossRows(screen, y, t) {
   cell(232, 0, "中途弃排", t.abandonLost || 0);
   cell(30, 28, "满座离开", t.seatLost);
   cell(232, 28, "缺料流失", t.stockLost);
-  screen.pair(y + 56, "其他排队流失", String(other), q);
+  screen.pair(y + 56, "打烊或超时流失", String(other), q);
 }
 function openOpsHub(page, tab = 0, back = page.open, revFilter = 0) {
   const screen = new PrepPage(page.p),
@@ -22,7 +22,7 @@ function openOpsHub(page, tab = 0, back = page.open, revFilter = 0) {
     const t = ops.today || opsFreshToday(ops.day);
     const totalOrders = t.dineOrders + t.takeoutOrders + t.deliveryOrders;
     const netRev = Math.round(t.dineRev + t.takeoutRev + t.deliveryNet);
-    screen.top("营运中心", back);
+    screen.top("营业中心", back);
     screen.tabs(15, 82, 402, 43, ["今日实时", "口碑评价", "外卖平台", "达人引流"], tab, (n) =>
       openOpsHub(page, n, back),
     );
@@ -32,7 +32,7 @@ function openOpsHub(page, tab = 0, back = page.open, revFilter = 0) {
         .sort((a, b) => b[1] - a[1])
         .slice(0, 5);
       screen.box(15, 136, 402, 108, 14, U1);
-      screen.text(y1Full(s.time) + " · " + (ops.phase === "open" ? s.time >= ops.dayCloseAt ? "收尾中" : "营业中" : "整备"), 28, 158, 15, "white", "left", true, 240);
+      screen.text(y1Full(s.time) + " · " + (ops.phase === "open" ? s.time >= ops.dayCloseAt ? "收尾中" : "营业中" : "准备中"), 28, 158, 15, "white", "left", true, 240);
       screen.text("评分 " + ops.rating.toFixed(2) + " ★ · 熟客 " + ops.regulars, 402, 158, 13, "#ffe4b5", "right");
       screen.text("今日净营收 " + K(netRev) + " · 成交 " + totalOrders + " 单", 28, 190, 17, "#b9ecd7");
       screen.text(
@@ -74,7 +74,7 @@ function openOpsHub(page, tab = 0, back = page.open, revFilter = 0) {
         } else {
           for (const item of log.slice(0, 8)) {
             screen.box(15, y, 402, 50, 11, "white");
-            screen.text("第" + item.day + "天 · " + item.title, 28, y + 17, 14, X, "left", true, 360);
+            screen.text("第 " + item.day + " 天 · " + item.title, 28, y + 17, 14, X, "left", true, 360);
             screen.text(item.note, 28, y + 37, 12, q, "left", false, 360);
             y += 56;
           }
@@ -177,7 +177,7 @@ function openOpsHub(page, tab = 0, back = page.open, revFilter = 0) {
           const h = cardH(r);
           screen.box(15, y, 402, h, 12, isBad ? "#fff3ee" : "white", isBad ? "#d67b62" : "");
           screen.text(
-            "★ " + r.stars.toFixed(1) + "  " + (r.author || "街坊食客") + (r.isRegular ? " [熟客]" : ""),
+            "★ " + r.stars.toFixed(1) + "  " + (r.author || "街坊食客") + (r.isRegular ? " · 熟客" : ""),
             26,
             y + 18,
             13,
@@ -187,7 +187,7 @@ function openOpsHub(page, tab = 0, back = page.open, revFilter = 0) {
             235,
           );
           screen.text(
-            "第" + r.day + "天" + (r.timeText ? " " + r.timeText : ""),
+            "第 " + r.day + " 天" + (r.timeText ? " " + r.timeText : ""),
             403,
             y + 18,
             11,
@@ -250,7 +250,7 @@ function openOpsHub(page, tab = 0, back = page.open, revFilter = 0) {
       screen.footer(
         "回到店内",
         back,
-        diag.healthy ? "去调菜单与品质" : "优化" + diag.weakest.name,
+        diag.healthy ? "调整菜单与品质" : "优化" + diag.weakest.name,
         diag.healthy ? () => page.stockTab(0) : jumpFix,
       );
     } else if (tab === 2) {
@@ -276,7 +276,7 @@ function openOpsHub(page, tab = 0, back = page.open, revFilter = 0) {
         for (const c of OPS_COUPONS) {
           const sel = dlv.couponTier === c.id;
           screen.box(15, y, 402, 56, 12, sel ? l1 : "white", sel ? D : "");
-          screen.text((sel ? "✓ " : "") + c.name + "（单量约 " + Math.round(c.lift * 100) + "%）", 28, y + 19, 14, sel ? D : X);
+          screen.text((sel ? "✓ " : "") + c.name + (c.lift > 1 ? "（单量约 +" + Math.round((c.lift - 1) * 100) + "%）" : "（基准单量）"), 28, y + 19, 14, sel ? D : X);
           screen.text(c.desc, 28, y + 41, 12, c.id === 3 ? r1 : q, "left", false, 365);
           screen.hit(15, y, 402, 56, () => {
             dlv.couponTier = c.id;
@@ -284,7 +284,7 @@ function openOpsHub(page, tab = 0, back = page.open, revFilter = 0) {
           });
           y += 62;
         }
-        screen.text("付费点金推广（每日上限，按点击扣费）", 20, y + 16, 15, X);
+        screen.text("付费流量推广（每日上限，按点击扣费）", 20, y + 16, 15, X);
         y += 36;
         OPS_ADS.forEach((amt, idx) => {
           const sel = dlv.adBudget === amt;
@@ -296,7 +296,7 @@ function openOpsHub(page, tab = 0, back = page.open, revFilter = 0) {
             amt ? "¥" + amt + "/天" : "关闭推广",
             () => {
               dlv.adBudget = amt;
-              p.toast(amt ? "每日点金预算设为 " + K(amt) : "已关闭点金推广", "ok");
+              p.toast(amt ? "每日推广预算设为 " + K(amt) : "已关闭付费推广", "ok");
             },
             sel ? D : "white",
             sel ? "white" : X,
@@ -313,7 +313,7 @@ function openOpsHub(page, tab = 0, back = page.open, revFilter = 0) {
           r1,
         );
       });
-      screen.footer("回到店内", back, "去调外卖售价", () => page.stockTab(0));
+      screen.footer("回到店内", back, "调整外卖定价", () => page.stockTab(0));
     } else {
       const act = ops.kol.active;
       const pool = ops.kol.pool || [];
@@ -321,7 +321,9 @@ function openOpsHub(page, tab = 0, back = page.open, revFilter = 0) {
       screen.text(act ? "进行中 · " + act.name + "（" + act.tierName + "）" : "当前无达人探店合作", 28, 160, 15, "white");
       screen.text(
         act
-          ? "有效至第 " + act.untilDay + " 天 · 带单 " + (act.orders || 0) + " 单" + (act.isFake ? " · 转化异常！" : "")
+          ? act.cut > 0
+            ? "有效至第 " + act.untilDay + " 天 · 带单 " + (act.orders || 0) + " 单" + (act.isFake ? " · 转化异常！" : "")
+            : "有效至第 " + act.untilDay + " 天 · 口碑引流中"
           : "先查互动真伪避开水军，爆单前请备足人手库存",
         28,
         192,
@@ -358,7 +360,7 @@ function openOpsHub(page, tab = 0, back = page.open, revFilter = 0) {
             y + 82,
             165,
             26,
-            k.verified ? "已核查" : k.checkUntil ? "还需 " + Math.ceil(k.checkUntil - s.time) + " 分钟" : "花20分查真伪",
+            k.verified ? "已核查" : k.checkUntil ? "还需 " + Math.ceil(k.checkUntil - s.time) + " 分钟" : "花20分钟查真伪",
             () => {
               const msg = opsBeginKolCheck(s, k);
               p.store?.();
@@ -408,7 +410,7 @@ function openDaySummary(page, record, back = page.open) {
     screen.text(r.date + " · 成交 " + r.orders + " 单" + (r.skippedOrders ? "（快进 " + r.skippedOrders + " 单）" : ""), 28, 106, 14, "#ffe2b0", "left", false, 228);
     screen.text("口碑 " + r.ratingEnd.toFixed(2) + " ★ · 熟客 " + r.regularsEnd, 402, 106, 13, "#ffe2b0", "right");
     screen.text(
-      "应计净利 " + (r.accruedProfit >= 0 ? "+" : "") + K(r.accruedProfit),
+      "账面净利 " + (r.accruedProfit >= 0 ? "+" : "") + K(r.accruedProfit),
       28,
       138,
       20,
@@ -434,21 +436,21 @@ function openDaySummary(page, record, back = page.open) {
       }
       screen.box(15, y, 402, 280, 12, "white");
       screen.text("一、营收与外卖明细", 28, y + 20, 15, X);
-      screen.pair(y + 48, "堂食 (" + r.dineOrders + "单)", K(r.dineRev));
-      screen.pair(y + 76, "外带 (" + r.takeoutOrders + "单)", K(r.takeoutRev));
-      screen.pair(y + 104, "外卖 (" + r.deliveryOrders + "单)", K(r.deliveryGross));
+      screen.pair(y + 48, "堂食（" + r.dineOrders + "单）", K(r.dineRev));
+      screen.pair(y + 76, "外带（" + r.takeoutOrders + "单）", K(r.takeoutRev));
+      screen.pair(y + 104, "外卖（" + r.deliveryOrders + "单）", K(r.deliveryGross));
       screen.pair(y + 132, "外卖扣费合计", "-" + K(r.couponSub + r.platformFee + r.adSpend), r1);
       screen.pair(y + 160, "外卖实收净额", K(r.deliveryNet), D);
       opsLossRows(screen, y + 190, r);
       y += 292;
 
       screen.box(15, y, 402, 212, 12, "white");
-      screen.text("二、成本、应计固定费与实付", 28, y + 20, 15, X);
+      screen.text("二、成本、分摊费用与结余", 28, y + 20, 15, X);
       screen.pair(y + 48, "食材 / 损耗", K(r.cogs) + " / " + K(r.spoilage), r.spoilage ? r1 : X);
       screen.pair(y + 76, "当日水电能耗", K(r.utilities));
-      screen.pair(y + 104, "应计人工(月结)", K(r.dayPayroll), q);
-      screen.pair(y + 132, "摊销房租(周期)", K(r.rentAmort), q);
-      screen.pair(y + 160, "生活与利息", K(r.livingInterest + (r.kolCut || 0)));
+      screen.pair(y + 104, "折算人工（月结）", K(r.dayPayroll), q);
+      screen.pair(y + 132, "分摊房租（周期）", K(r.rentAmort), q);
+      screen.pair(y + 160, r.kolCut ? "生活、利息与达人抽成" : "生活与利息", K(r.livingInterest + (r.kolCut || 0)));
       screen.pair(y + 188, r.restockPaid ? "补货后现金" : "打烊账面现金", K(r.cashEnd), D);
       y += 224;
 
@@ -466,7 +468,7 @@ function openDaySummary(page, record, back = page.open) {
     screen.footer(
       "历史账单",
       () => openStoreManageHub(page, 0, back),
-      "进入第 " + ops.day + " 天整备",
+      "准备第 " + ops.day + " 天营业",
       back,
       D,
     );
@@ -479,15 +481,15 @@ function openStoreManageHub(page, tab = 0, back = page.open) {
     lot = p.lot,
     ops = ensureOps(s, lot);
   screen.grid((offset) => {
-    screen.top("门店经营与扩张", back);
+    screen.top("门店账务与扩张", back);
     screen.tabs(15, 82, 402, 43, ["每日账单", "账期回本", "挂牌转让", "分店规划"], tab, (n) =>
       openStoreManageHub(page, n, back),
     );
     if (tab === 0) {
       const days = ops.days || [];
       screen.box(15, 136, 402, 82, 14, U1);
-      screen.text("已营业 " + days.length + " 天 · 累计应计净利 " + K(ops.cumAccruedProfit), 28, 160, 15, ops.cumAccruedProfit >= 0 ? "#b9ecd7" : "#ffb59c");
-      screen.text("累计现金净回流 " + K(ops.cumNetCash) + " · 点击任意一天看完整损益表", 28, 192, 12, "#ffe2b0");
+      screen.text("已营业 " + days.length + " 天 · 累计账面净利 " + K(ops.cumAccruedProfit), 28, 160, 15, ops.cumAccruedProfit >= 0 ? "#b9ecd7" : "#ffb59c");
+      screen.text("累计现金回流 " + K(ops.cumNetCash) + " · 点击任意一天看完整明细", 28, 192, 12, "#ffe2b0");
       screen.viewport(228, screen.base - 10, Math.max(120, days.length * 72 + 40), offset, (y) => {
         if (!days.length) {
           screen.box(15, y, 402, 74, 12, "white");
@@ -576,13 +578,13 @@ function openStoreManageHub(page, tab = 0, back = page.open) {
         if (!listing) {
           screen.box(15, y, 402, 118, 12, "white");
           screen.text("当前未挂牌转让", 28, y + 26, 16, X);
-          screen.text("挂牌找接盘买家并反过来议价，成交回收资金重选铺。", 28, y + 54, 12, q, "left", false, 368);
+          screen.text("挂牌寻找意向买家洽谈转让，成交后回收资金另选新铺。", 28, y + 54, 12, q, "left", false, 368);
           screen.button(
             28,
             y + 74,
             376,
             34,
-            "设定挂牌价并对外转让（建议 " + K(val.total) + "）",
+            "挂牌转让（建议 " + K(val.total) + "）",
             () =>
               w2("设定挂牌转让费", val.total, "过高会吓退买家，成交后保留现金和手艺回地图重选", 1000, 999999, (ask) => {
                 listShopForSale(s, lot, ask);
@@ -655,8 +657,8 @@ function openStoreManageHub(page, tab = 0, back = page.open) {
       ];
       screen.viewport(136, screen.base - 10, 380, offset, (y) => {
         screen.box(15, y, 402, 108, 14, U1);
-        screen.text("直营分店与多店巡店（三期下）", 28, y + 26, 17, "#ffe4a0");
-        screen.text("达标后可提拔老员工为店长托管本店，并跨城/同城再租新铺开分店，在总览一键切店巡店与看集团总账。", 28, y + 60, 12, "white", "left", false, 372);
+        screen.text("直营分店与多店巡店（筹备中）", 28, y + 26, 17, "#ffe4a0");
+        screen.text("达标后可提拔老员工为店长托管本店，再租新铺开分店，在总览一键切店巡店并查看总账。", 28, y + 60, 12, "white", "left", false, 372);
         y += 122;
         for (const [title, ok, sub] of reqs) {
           screen.box(15, y, 402, 62, 12, ok ? l1 : "white");

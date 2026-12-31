@@ -275,7 +275,7 @@ var Inquiry = class extends Paper {
           topic: e,
           at: Math.min(...w.map((k) => k.at)),
           until: Math.max(...w.map((k) => k.until)),
-          rating: w.length + " 条证据",
+          rating: w.length + " 条记录",
           body:
             s(v.map(Boolean)) +
             `
@@ -299,16 +299,16 @@ var Inquiry = class extends Paper {
           if (Object.values(f.leases).some((ls) => ls.offerUntil && ls.offerUntil > f.time && M >= ls.offerUntil))
             expNotes.push("部分房东报价将过期");
           if (Object.values(f.deadlines).some((dl) => dl > f.time && M >= dl))
-            expNotes.push("部分铺位抢租截止将到期");
+            expNotes.push("部分热门铺位即将被抢租");
           return h.popup(
             "确认等待并调查",
             "该项调查将在 " +
               y1(k) +
               " " +
               f1(k) +
-              " 开始（跨 " +
-              crossDays +
-              " 天），预计期间固定支出 " +
+              " 开始" +
+              (crossDays > 0 ? "（跨 " + crossDays + " 天）" : "（等待 " + Math.round(waitSpan / 60) + " 小时）") +
+              "，预计期间固定支出 " +
               j1(cost) +
               (v.fee ? "，另付调查费 " + j1(v.fee) : "") +
               "。" +
@@ -327,7 +327,7 @@ var Inquiry = class extends Paper {
             ? "口述未经核实，可能存在夸大。"
             : v.source.includes("亮灯抽样")
               ? "假设入住家庭亮灯率约 82%，亮灯仅供估算。"
-              : "本次记录仅反映这项调查。",
+              : "已实地核对并记入全区笔记。",
           at: k,
           until: M,
         };
@@ -417,7 +417,7 @@ var Inquiry = class extends Paper {
             this.text(
               M
                 ? w.source.includes("亮灯")
-                  ? "浅绿为区间"
+                  ? "浅绿为估算范围"
                   : w.bar && e === "竞品调查"
                     ? "进店 " +
                       (w.bar[0] + w.bar[1] ? Z8(w.bar[0] / (w.bar[0] + w.bar[1])) : "\u2014") +

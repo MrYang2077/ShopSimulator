@@ -11,7 +11,7 @@ var H1 = (t) => "\xA5" + t.toLocaleString("en-US"),
           o = n.lot,
           i = e.leases[o.id],
           s = $1(e);
-        if (this.audit) return n.popup("审约意见 \xB7 已归档", this.audit.body);
+        if (this.audit) return n.popup("审合同意见", this.audit.body);
         let r =
             e.hold?.id === o.id
               ? e.hold.until
@@ -19,17 +19,17 @@ var H1 = (t) => "\xA5" + t.toLocaleString("en-US"),
           l = (e.time % 1440) + z6 >= 1440 ? v2(e) : 0,
           a = d4(e, s);
         if (r <= e.time + z6 + 30)
-          return n.toast("审约后不够 30 分钟签约，请先处理留铺或报价期限", "warn");
+          return n.toast("审完合同后不够 30 分钟签约，请先处理留铺或报价期限", "warn");
         n.popup(
           "请人审合同",
-          `核对本次报价的押付、涨租、额外费用、提前解约损失和经营限制。
-审约 ` +
+          `逐条核对本次报价的押付、涨租、额外费用、提前退租损失和经营限制。
+审合同 ` +
             H1(x4) +
             " \xB7 60 分钟" +
             (l ? "，跨日另付 " + H1(l) : "") +
-            "。意见自动存入本铺笔记。相同条款可免费重看，改价需重新审。",
+            "。意见自动存入本店笔记；条款不变可免费重看，改价后需重新审。",
           [
-            "委托审约 \xB7 " + H1(x4),
+            "请人审合同 \xB7 " + H1(x4),
             () => {
               if (
                 e !== n.s ||
@@ -42,7 +42,7 @@ var H1 = (t) => "\xA5" + t.toLocaleString("en-US"),
               )
                 return n.toast("报价已变，请重新核对", "warn");
               let c = e.time;
-              if (!y2(e, z6, x4)) return n.toast("余额不够支付审约及跨日费用", "warn");
+              if (!y2(e, z6, x4)) return n.toast("余额不够支付审合同及跨日费用", "warn");
               let h = u4(e, s, e.time + 30),
                 f = V7(h, h.at),
                 d = e2(e.seed, o.shop.networkId, o.area, e.mapId),
@@ -50,7 +50,7 @@ var H1 = (t) => "\xA5" + t.toLocaleString("en-US"),
                 p = e.years > 1 ? Math.round(e.rent * (1 + s.rise / 100)) : e.rent,
                 g = u - (v2(e) * 30 + e.rent + s.management),
                 m = [
-                  "审约意见 \xB7 " + y1(c) + " " + f1(c) + " \xB7 已收 " + H1(x4),
+                  "审合同意见 \xB7 " + y1(c) + " " + f1(c) + " \xB7 已付 " + H1(x4),
                   "月租 " + H1(e.rent) + "，租期 " + e.years + " 年，押金 " + H1(h.deposit) + "。",
                   "预付 " +
                     s.months +
@@ -94,7 +94,7 @@ var H1 = (t) => "\xA5" + t.toLocaleString("en-US"),
                     "。",
                   i.checked
                     ? "请按品类核对电力、排水及明火条件。"
-                    : "尚未实测面积。审合同不能替代现场看铺。",
+                    : "尚未实测面积，审合同不能替代实地量房。",
                 ].join(`
 `);
               ((i.audit = { basis: a, body: m, at: c }),
@@ -107,12 +107,12 @@ var H1 = (t) => "\xA5" + t.toLocaleString("en-US"),
                   at: c,
                   until: e.time,
                 }),
-                D2(e, "审约", o.title + " 审约 " + H1(x4)),
+                D2(e, "审约", o.title + " 审合同 " + H1(x4)),
                 n.refresh(),
                 n.lot.id !== o.id || !d2(e.leases[o.id]) || a !== d4(e, $1(e))
                   ? n.close()
                   : n.contract(),
-                n.popup("审约意见 \xB7 已归档", m));
+                n.popup("审合同意见", m));
             },
           ],
           ["取消", () => {}],
@@ -146,7 +146,7 @@ var H1 = (t) => "\xA5" + t.toLocaleString("en-US"),
           ].join(`
 `);
         n.popup(
-          "退租结算预览",
+          "退租结算明细",
           l +
             `
 退租后可继续找铺，本次成交条件失效。` +

@@ -751,3 +751,39 @@ node scripts/project.cjs 记录 "<改动和原因>" "<验证结果、存档影�
 - 仅写入记录，本次命令未自动构建或测试。
 - 与上次记录相比有 1 个文件变化，详见下方。
   - 更新 docs/handoff.md
+
+### 2026-12-31 10:52:58（北京时间） · 全面优化游戏文案、引导话术与按钮名称
+
+- 润色开局、选址、筹备、装修与正式营业全流程文案与按钮命名，清除开发期内部术语与算法黑话，修复评价模板斜杠与错配、跨0天与按钮溢出等问题，统一全游戏术语与标点；未改动游戏逻辑与存档结构，五组 Node 回归测试全部通过，Cocos 与抖音真机未验证。
+- 已构建网页与 Play.ts，生成演示，五组 Node 回归通过，已检查 dist 下五个试玩文件。
+- 与上次记录相比有 30 个文件变化，详见下方。
+  - 更新 src/01-Roads.js
+  - 更新 src/10-Opening.js
+  - 更新 src/11-Drawer.js
+  - 更新 src/12-Lease.js
+  - 更新 src/13-DueDiligence.js
+  - 更新 src/14-Guide.js
+  - 更新 src/17-Franchise.js
+  - 更新 src/18-KitchenAndRoom.js
+  - 更新 src/20-FitEditor.js
+  - 更新 src/21-Team.js
+  - 更新 src/22-Pantry.js
+  - 更新 src/23-Workshop.js
+  - 更新 src/24-Storefront.js
+  - 更新 src/26-FlowChart.js
+  - 更新 src/27-Notebook.js
+  - 更新 src/28-Inquiry.js
+  - 更新 src/29-Walking.js
+  - 更新 src/30-FieldworkAtlas.js
+  - 更新 src/31-Play.js
+  - 更新 src/32-Handover.js
+  - 更新 src/38-ShopHome.js
+  - 更新 src/39-Hourly.js
+  - 更新 src/40-Preparation.js
+  - 更新 src/42-Furniture.js
+  - 更新 src/43-OpsModel.js
+  - 更新 src/44-OpsEvents.js
+  - 更新 src/45-OpsLive.js
+  - 更新 src/46-OpsPages.js
+  - 更新 src/50-MallMap.js
+  - 更新 src/51-FirstShop.js

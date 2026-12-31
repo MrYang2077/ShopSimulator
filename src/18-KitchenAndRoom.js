@@ -73,7 +73,7 @@ var Kitchen = class extends PrepPage {
               this.text(
                 a
                   ? "加盟实付 " + K(a.paid) + "   \xB7   " + (a.site ? "已定铺" : "未交付")
-                  : l.service ? diningRule(l.service) : "已选 " + l.dishes.length + " 个品类  \xB7  可自由混卖",
+                  : l.service ? diningRule(l.service) : "已选 " + l.dishes.length + " 个品类  \xB7  可多品类组合经营",
                 31,
                 p + 98,
                 15,
@@ -2439,7 +2439,7 @@ function pe(t, n) {
     ],
     p = t.capital + t.debt + (l ? l.principal - l.repaid : 0) - t.cash,
     g = p - u.reduce((v, w) => v + w[1], 0);
-  g && u.push(["一期调查及其他净支出", g]);
+  g && u.push(["前期选址与其他净支出", g]);
   let m = Object.entries(O0(r))
       .map(([v, w]) => l2(v)[0] + " \xD7 " + w + (v === "wall" ? "米" : ""))
       .join("、"),

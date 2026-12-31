@@ -103,7 +103,7 @@ var PantryPage = class extends PrepPage {
           }),
             this.text(
               c.length
-                ? "初始售价为可改草稿。加盟店另受书面协议约束。"
+                ? "默认售价可随时修改。加盟店另受书面协议约束。"
                 : !a.length ? "先在选品中确定经营方向。" : filter === 1 ? "暂无上架餐品" : "该品类餐品已全部上架",
               216,
               d + c.length * 66 + 19,
@@ -171,7 +171,7 @@ var PantryPage = class extends PrepPage {
                 g,
                 114,
                 38,
-                u + (m ? "  \u2713" : "  关"),
+                u + (m ? " · 开" : " · 关"),
                 () => e.service ? this.p.toast("大店套餐仅限堂食") : (e.channels[p] = !m),
                 m ? l1 : "white",
                 m ? D : q,
@@ -204,7 +204,7 @@ var PantryPage = class extends PrepPage {
               d + 192,
               374,
               34,
-              "按当前规格套用建议价（堂/带 " + K(suggestPrice) + " · 外卖 " + K(suggestPrice + Math.max(2, Math.round(suggestPrice * 0.12))) + "）",
+              "一键套用建议价（店内 " + K(suggestPrice) + " · 外卖 " + K(suggestPrice + Math.max(2, Math.round(suggestPrice * 0.12))) + "）",
               () => {
                 let dlv = suggestPrice + Math.max(2, Math.round(suggestPrice * 0.12));
                 e.prices = [suggestPrice, suggestPrice, dlv];
@@ -224,7 +224,7 @@ var PantryPage = class extends PrepPage {
               d + 418,
               197,
               43,
-              e.limit ? "限 " + e.limit + " 份 / 日" : "不限量 \xB7 修改",
+              e.limit ? "限 " + e.limit + " 份 / 日" : "不限量 · 设上限",
               () => this.limitSheet(e),
               v1,
               X,
@@ -234,7 +234,7 @@ var PantryPage = class extends PrepPage {
               d + 418,
               197,
               43,
-              e.soldOut ? "已售罄 \xB7 恢复" : "设为售罄",
+              e.soldOut ? "恢复供应" : "设为售罄",
               () => (e.soldOut = !e.soldOut),
               e.soldOut ? v1 : l1,
               e.soldOut ? r1 : D,
@@ -255,7 +255,7 @@ var PantryPage = class extends PrepPage {
               d + 42,
               402,
               43,
-              ["小份 \xBE", "常规 1", "大份 1\xBD"],
+              ["小份", "常规份", "大份"],
               e.size,
               (u) => (e.size = u),
             ),
@@ -296,7 +296,7 @@ var PantryPage = class extends PrepPage {
               d + 344 + Math.ceil(l.items.length / 2) * 48,
               374,
               36,
-              "按当前规格同步更新建议售价",
+              "一键套用当前规格建议价",
               () => {
                 let dlv = suggestPrice + Math.max(2, Math.round(suggestPrice * 0.12));
                 e.prices = [suggestPrice, suggestPrice, dlv];
@@ -362,7 +362,7 @@ var PantryPage = class extends PrepPage {
       "按该餐品所有销售渠道合计",
       ...[0, 10, 20, 50, 100].map((o) => [o ? o + " 份" : "不限量", () => (e.limit = o)]),
       [
-        "自填写",
+        "自定义",
         () =>
           w2(
             "每日上限",
@@ -429,13 +429,13 @@ var PantryPage = class extends PrepPage {
         u = Object.keys(e.quantities);
       (this.box(15, 136, 402, 92, 14, U1),
         operating
-          ? (this.text(ar.enabled ? "智能补货托管中" : "补货托管 · 已关闭", 28, 158, 17, "white"),
+          ? (this.text(ar.enabled ? (ar.mode === "smart" ? "智能补货托管中" : "固定份数托管中") : "补货托管 · 已关闭", 28, 158, 17, "white"),
             this.button(
               266,
               144,
               138,
               34,
-              ar.enabled ? "托管中 · 关闭" : "开启每日托管",
+              ar.enabled ? "关闭托管" : "开启每日托管",
               () => {
                 ar.enabled = !ar.enabled;
                 ar.source = e.source;
@@ -459,9 +459,9 @@ var PantryPage = class extends PrepPage {
             this.text(
               ar.enabled
                 ? ar.mode === "smart"
-                  ? "每日打烊按近3天销量自动下单（易坏备1天、干货备2天）"
+                  ? "每日打烊按近 3 天销量自动下单（易坏备 1 天、干货备 2 天）"
                   : "每日打烊自动补至每款 " + ar.portions + " 份" + (Object.keys(ar.targets || {}).length ? "（含单项微调）" : "")
-                : "关闭后需手动点下方下单，建议保持开启省心托管",
+                : "关闭后需手动下单，建议开启每日自动补货",
               28,
               190,
               12,
@@ -664,7 +664,7 @@ var PantryPage = class extends PrepPage {
               x + 130,
               402,
               40,
-              "展开原料明细（共 " + u.length + " 项，如需单项微调） ▾",
+              "展开原料明细（共 " + u.length + " 项） ▾",
               () => {
                 this.showDetail = true;
                 this.order(e, o, 0);
@@ -680,7 +680,7 @@ var PantryPage = class extends PrepPage {
           x + 2,
           402,
           36,
-          "收起原料明细 · 返回省心托管视图 ▴",
+          "收起原料明细 ▴",
           () => {
             this.showDetail = false;
             this.order(e, o, 0);

@@ -243,8 +243,8 @@ function openShopHub(page, tab = 0, back = page.open) {
           ...(!relief && s.difficulty < 2
             ? [["申请免息周转金", "10 万免息，分 36 期（每期 30 天）还款", () => page.cash()]]
             : []),
-          ["退租结算", "放弃当前铺面并回收剩余押金与设备残值", p.due.release],
-          ["申请破产", "无法继续筹备时结束本局并查看总结", () => page.cash()],
+          ["退租结算", "提前退租不退押金，仅退未住满的预付余租", p.due.release],
+          ["申请破产", "资金耗尽无法继续时结束本局并查看总结", () => page.cash()],
         ];
       screen.box(15, 136, 402, 108, 14, U1);
       screen.text("可用现金 " + K(s.cash), 28, 162, 20, "white");
@@ -303,7 +303,7 @@ function openShopHub(page, tab = 0, back = page.open) {
           365,
         );
         screen.text(
-          hasDraftDiff ? "提示：装修草图有未施工改动，点装修可核对施工单" : "开业技术费预估 " + K(report.tech.total) + "（剪彩时一次结算）",
+          hasDraftDiff ? "提示：装修草图有未施工改动，点装修可确认施工" : "开业技术费预估 " + K(report.tech.total) + "（剪彩时一次结算）",
           30,
           y + 150,
           12,
@@ -332,7 +332,7 @@ function openShopHub(page, tab = 0, back = page.open) {
           fy + 82,
           372,
           40,
-          v.active ? "进入加盟合约与合规管理" : "去选品 / 查看加盟品牌",
+          v.active ? "管理加盟合同与巡查" : "去选品 / 查看加盟品牌",
           v.active ? () => p.kitchen.license() : p.menu,
           D,
           "white",
@@ -348,14 +348,14 @@ function openShopHub(page, tab = 0, back = page.open) {
         all = M3(s);
       screen.box(15, 136, 402, 68, 14, U1);
       screen.text("周" + we[shift.today] + " " + f1(s.time) + " · 当班 " + shift.onDuty.length + " / " + all.length + " 人", 28, 158, 16, "white");
-      screen.text("预计折月工资 " + K(report.staff.monthly) + " · 点击成员管理岗位与排班", 28, 184, 13, "#ffda9f");
+      screen.text("预计月薪 " + K(report.staff.monthly) + " · 点成员可调岗位与排班", 28, 184, 13, "#ffda9f");
       screen.viewport(214, screen.base - 10, all.length * 76 + 30, offset, (y) => {
         all.forEach((w, idx) => {
           const ry = y + idx * 76,
             on = shift.onDuty.includes(w),
             statusTxt = !w.id ? (on ? "店长当班" : "店长休息") : !X5(w, s.time) ? A1(w.at) + " 到岗" : w.leaveAt ? "即将离职" : on ? "当前当班" : "当前休息";
           screen.box(15, ry, 402, 68, 12, "white");
-          screen.text((w.id ? w.name : "老板（店长）") + " · " + dutyName(s, w), 28, ry + 22, 15, X, "left", true, 240);
+          screen.text(w.id ? w.name + " · " + dutyName(s, w) : "老板（本店店长）", 28, ry + 22, 15, X, "left", true, 240);
           screen.text(statusTxt, 400, ry + 22, 13, on ? D : w.leaveAt ? r1 : q, "right");
           screen.text(
             "周排班 " + t3(w, team.hours) + " 小时 · " + (w.id ? j4(w, w.pay) + " · " + dutyText(s, w) : "不计工资"),
@@ -455,7 +455,7 @@ function signedDistrict(p) {
   ui.button(290, y + 20, 118, 54, "回到店内", p.workshop.open, D, "white");
   ui.hit(17, y, 263, 94, p.workshop.cash);
   const buttons = [
-    ["筹备时间表", () => openShopTimeline(p.workshop, p.close)],
+    [typeof isOperating === "function" && isOperating(s) ? "门店总览" : "筹备时间表", () => openShopTimeline(p.workshop, p.close)],
     ["市场变化", p.guide.news],
     ["周边笔记", () => p.notes(0)],
     ["本地消息", p.localNews],

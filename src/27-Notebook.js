@@ -231,7 +231,7 @@ var g7 = ["待考察", "重点看", "有顾虑", "已排除"],
               ((this.files[this.ensure(o)].status = L), (e.marking = !1), h());
             }),
             (R += 51)),
-            this.tabs(15, R, 402, 44, ["本店 " + b.length, "全区 " + y, "全部档案"], i, f),
+            this.tabs(15, R, 402, 44, ["本店 " + b.length, "全区笔记 " + y, "店铺档案"], i, f),
             (R += 54));
           let B = x ? 285 : 402;
           if (
@@ -249,7 +249,7 @@ var g7 = ["待考察", "重点看", "有顾虑", "已排除"],
                 R,
                 108,
                 40,
-                l.pinned ? "已置顶" : "只看置顶",
+                l.pinned ? "只看置顶 ✓" : "只看置顶",
                 () => d({ pinned: !l.pinned }),
                 l.pinned ? r1 : v1,
                 l.pinned ? "white" : r1,
@@ -374,7 +374,7 @@ var g7 = ["待考察", "重点看", "有顾虑", "已排除"],
               this.button(139, S + 7, 120, 48, "店前蹲点", _, l1, D),
               this.button(267, S + 7, 150, 48, "＋ 写想法", J),
               this.chart.peek())
-            : (this.button(15, S + 7, 190, 48, "往来记录", () => this.history(h), l1, D),
+            : (this.button(15, S + 7, 190, 48, "支出与往来", () => this.history(h), l1, D),
               this.button(213, S + 7, 204, 48, "返回本店", () => f(0)));
         },
         (S, R) => ((l.offset = Math.max(0, Math.min(C, l.offset - R))), (a.dirty = !0), !0),
@@ -502,7 +502,7 @@ var g7 = ["待考察", "重点看", "有顾虑", "已排除"],
       let s = e.rows,
         { sum: r, context: l } = o;
       (this.text(r.total + " 人次", 32, i + 16, 19, Q1),
-        this.text("按住滑看", 170, i + 16, 12, D),
+        this.text("左右滑看", 170, i + 16, 12, D),
         this.text("折合 " + Pe(e) + " 人次/小时", 400, i + 16, 14, q, "right"),
         this.box(32, i + 35, 368, 89, 12, "#edf5f3"),
         this.chart.bars(s, i + 99, !0));
@@ -614,7 +614,7 @@ var g7 = ["待考察", "重点看", "有顾虑", "已排除"],
       this.page(
         () => {
           ((this.y = i.paper.y = Math.min(16, this.y)),
-            this.head("选址手账   /   全部档案", "往来记录", e, 117));
+            this.head("选址手账   /   店铺档案", "支出与往来", e, 117));
           let l = i.H - this.y - 80;
           (this.box(15, 95, 402, l - 80, 15),
             r.length || this.text("还没有房东报价、合同或连麦记录。", 216, 270, 15, q, "center"),
@@ -653,16 +653,16 @@ var g7 = ["待考察", "重点看", "有顾虑", "已排除"],
       }
       o.memo &&
         a.push([
-          "删除这条手记",
+          "删除这条想法",
           () =>
             s.popup(
-              "删除这条手记？",
-              "只移除你自己写的这条想法。",
+              "删除这条想法？",
+              "只移除你自己记下的这条想法。",
               [
                 "确定删除",
                 () => {
                   let d = l.entries.indexOf(o);
-                  (d >= 0 && l.entries.splice(d, 1), i(), d >= 0 && s.toast("已删除手记", "ok"));
+                  (d >= 0 && l.entries.splice(d, 1), i(), d >= 0 && s.toast("已删除想法", "ok"));
                 },
                 "#af504e",
               ],

@@ -77,7 +77,7 @@ var F4 = (t) => JSON.parse(JSON.stringify(t)),
             "距离按可走路线估算。点换款可试其他摆法，确认施工才结算。",
           ];
           o.popup(N0[plan.style]+" · 布局与动线",note.join("\n"),
-            ["查看通行与站位",R],["试试下一款",()=>furnish()],["返回图纸",()=>{}]);
+            ["查看动线与站位",R],["换一套摆法",()=>furnish()],["继续装修",()=>{}]);
         },
         V = (L, G) => {
           if (O()) return;
@@ -127,8 +127,8 @@ var F4 = (t) => JSON.parse(JSON.stringify(t)),
           if(i.venture?.service)L.push(["套用"+serviceName(i.venture.service)+"布局",()=>furnish(T().style)]);
           (l.original && L.push(["恢复接手时的装修", () => Z(F4(l.original))]),
             l.built && L.push(["恢复已施工布局", () => Z(F4(l.built))]),
-            L.push(["返回图纸", () => {}]),
-            o.popup("重新布置", "草图可撤销。移位免费，确认施工时减少的自购物件按 45% 回收，重新购入按原价。", ...L));
+            L.push(["继续装修", () => {}]),
+            o.popup("重置布局", "草图可撤销。移位免费，确认施工时减少的自购物件按 45% 回收，重新购入按原价。", ...L));
         },
         S = () => a7(E().issues, m).filter(it=>onStorey(r,it.at[0])),
         R = () => {
@@ -139,7 +139,7 @@ var F4 = (t) => JSON.parse(JSON.stringify(t)),
             $ = Array.from(new Set([checkDining(i,s,T(),L),...L.problems, ...G, ...L.warnings].filter(Boolean))).join(`
 `);
           o.popup(
-            "通行与站位",
+            "动线与站位",
             "可入座 " +
               (i.venture?.service?diningSeats(i.venture.service,T(),L).length:L.seats) +
               " / " +
@@ -177,7 +177,7 @@ ${L.total < 0 ? "净返还" : "合计"} ` +
               K(Math.abs(L.total)) +
               " \xB7 余 " +
               K(i.cash - L.total) +
-              (L.hours ? "\n工期 " + L.hours + " 小时 · 预计 " + A1(i.time + L.hours * 60) + " 完工" : "\n确认后立即生效，不占用游戏时间") +
+              (L.hours ? "\n工期 " + L.hours + " 小时 · 预计 " + A1(i.time + L.hours * 60) + " 完工" : "\n确认后立即生效，不占工期") +
               ($.length
                 ? `
 尚未满足开业条件
@@ -186,10 +186,10 @@ ${L.total < 0 ? "净返还" : "合计"} ` +
 `)
                 : L.hours ? "\n施工期间可继续招聘、配菜单和办证。" : "");
           o.popup(
-            "核对施工单",
+            "确认装修清单",
             Q,
             [
-              $.length ? "仍按当前方案应用" : L.hours ? "确认施工" : "确认应用",
+              $.length ? "仍按此方案应用" : L.hours ? "确认施工" : "确认调整",
               () => {
                 let e1 = oe(i, s, e);
                 if (e1) return o.toast(e1, "warn");
@@ -199,7 +199,7 @@ ${L.total < 0 ? "净返还" : "合计"} ` +
               },
               N2,
             ],
-            ["查看站位", R],
+            ["查看动线", R],
             ["返回修改", () => {}],
           );
         };
@@ -238,7 +238,7 @@ ${L.total < 0 ? "净返还" : "合计"} ` +
               n,
               102,
             ),
-            this.tabs(15, 82, 402, 43, ["立体摆放", "俯视划区", "装修风格", "通行站位"], f, (j) => {
+            this.tabs(15, 82, 402, 43, ["摆家具", "划区域", "换风格", "查动线"], f, (j) => {
               ((f = j), z());
             }),
             spatial
@@ -275,7 +275,7 @@ ${L.total < 0 ? "净返还" : "合计"} ` +
             x={...Y0(),spin:x.spin};
             z();
           });
-          (u1(12, 139, 54, 32, "全景", () => {
+          (u1(12, 139, 54, 32, "复位", () => {
             x = {...Y0(),spin:r.level?3:0};
           }),
             u1(300, 139, 55, 32, "撤销", () => V(c, h), "white", c.length ? D : q),
@@ -290,7 +290,7 @@ ${L.total < 0 ? "净返还" : "合计"} ` +
                 139,
                 111,
                 32,
-                y ? "网格吸附 · 开" : "网格吸附 · 关",
+                y ? "自动对齐 · 开" : "自动对齐 · 关",
                 () => {
                   y = !y;
                 },
@@ -320,7 +320,7 @@ ${L.total < 0 ? "净返还" : "合计"} ` +
                 this.text("顾客",89,$-26,14,"#107357","center");
                 this.box(64,$-36,1,19,0,"#d9be9e");
               } else u1(12,$-43,106,33,"显示站位",toggle,"#fff6dd",X,13);
-              if (!w) u1(124,$-43,120,33,autoPlans.has(L)?"换款 › "+N0[(L.style+1)%N0.length]:"一键自动装修",furnish,D,"white",13);
+              if (!w) u1(124,$-43,120,33,autoPlans.has(L)?"换一套 › "+N0[(L.style+1)%N0.length]:"自动装修",furnish,D,"white",13);
               if (w) this.text("每格 0.5 米",180,$-26,13,X,"center");
             }
           }
@@ -542,7 +542,7 @@ ${L.total < 0 ? "净返还" : "合计"} ` +
                       M ? q : "white",
                       13,
                     )
-                  : u1(375, U, 45, 34, "收起", () => z(), "white", q, 12));
+                  : u1(375, U, 45, 34, "完成", () => z(), "white", q, 12));
             } else if (autoPlans.has(L) && !d) {
               const count=diningSeats(i.venture?.service,L,E()).length;
               u1(12,U,288,35,N0[L.style]+" · "+count+" 座 · 查看动线 ›",layoutInfo,l1,D,14);
@@ -551,12 +551,12 @@ ${L.total < 0 ? "净返还" : "合计"} ` +
               const next = j[0];
               u1(12, U, 288, 35, next
                 ? "还缺 " + j.length + " 件 · 试摆「" + l2(next)[0] + "」›"
-                : "设备齐了 · 检查通行和站位 ›", next ? () => J(next) : R, l1, D, 14);
+                : "设备齐了 · 检查动线和站位 ›", next ? () => J(next) : R, l1, D, 14);
               u1(310, U, 107, 35, "重置布局", C, "white", r1, 13);
             } else
               (this.text(
                 d === 3
-                  ? "拉端点改长度，拖内门到隔断上开门"
+                  ? "拖两端改长度，拖内门到隔断上开门"
                   : !e.length
                     ? "先试摆，选品后再核对必备设备"
                     : j.length
@@ -565,7 +565,7 @@ ${L.total < 0 ? "净返还" : "合计"} ` +
                         : "点击或拖入 · 缺 " + j.length + " 件必备设施"
                       : counterOnly(e)
                         ? "吧台设备齐了，无需单独后厨"
-                        : "设备齐了，可查看顾客通行与站位",
+                        : "设备齐了，可查看顾客动线与站位",
                 15,
                 U + 17,
                 14,
@@ -620,7 +620,7 @@ ${L.total < 0 ? "净返还" : "合计"} ` +
                     N !== L.style && Z({ ...L, style: N });
                   }));
               }),
-              u1(13,$+138,406,34,"按「"+fitThemes[L.style].name+"」重排整店 · 可撤销",
+              u1(13,$+138,406,34,"按「"+N0[L.style]+"」重排整店",
                 ()=>furnish(L.style),D,"white",14));
           else {
             let j = E();
@@ -631,7 +631,7 @@ ${L.total < 0 ? "净返还" : "合计"} ` +
               W = N[b];
             (this.text(
               m === 2
-                ? "蓝色人形为操作站位，短线指向设备"
+                ? "蓝点为员工操作位，短线指向对应设备"
                 : m === 1
                   ? "浅绿为顾客可走区域，深绿为接待点和座位"
                   : "浅绿可通行 \xB7 绿勾可坐 \xB7 蓝色为员工站位",
@@ -686,7 +686,7 @@ ${L.total < 0 ? "净返还" : "合计"} ` +
                           : m === 1
                             ? "顾客可到达所有接待点和座位"
                             : "已摆放的设施均可使用"
-                        : "先在立体摆放里布置店面"),
+                        : "先在摆家具里布置店面"),
                     17,
                     $ + 100,
                     14,
@@ -706,7 +706,7 @@ ${L.total < 0 ? "净返还" : "合计"} ` +
                 14,
                 q,
               ),
-              u1(311, $ + 128, 106, 36, "检查清单", R, l1, D, 14));
+              u1(311, $ + 128, 106, 36, "动线清单", R, l1, D, 14));
           }
           let A = Z6(i, s, L, e);
           if (
@@ -718,11 +718,11 @@ ${L.total < 0 ? "净返还" : "合计"} ` +
                 : !e.length
                   ? "选品后核价"
                   : !A.changed && !A.total && !A.hours
-                    ? "检查通行与站位"
-                    : A.total < 0 ? "返还 " + K(-A.total)
-                    : !A.total && !A.hours ? "免费应用布局" : "施工单 · " + K(A.total),
+                    ? "检查动线与站位"
+                    : A.total < 0 ? "确认调整 · 返 " + K(-A.total)
+                    : !A.total && !A.hours ? "免费调整布局" : "确认施工 · " + K(A.total),
               w
-                ? () => o.toast("请先放下或取消预览", "warn")
+                ? () => o.toast("请先放好当前家具或取消", "warn")
                 : !h5(i) && !A.changed && !A.total && !A.hours
                   ? R
                   : B,
@@ -854,7 +854,7 @@ ${L.total < 0 ? "净返还" : "合计"} ` +
                 ? "隔断 " + (w.length ?? 1).toFixed(2) + " 米"
                 : _6(L, w, p)
                   ? "确认后在隔断上开门"
-                  : l2(w.id)[0] + (v ? " · 已吸附" : " · 拖动调整"));
+                  : l2(w.id)[0] + (v ? " · 已对齐" : " · 拖动调整"));
             (this.box(94, 140, 192, 32, 12, M ? r1 : D),
               this.text(j, 190, 156, 13, "white", "center", !0, 181));
           }

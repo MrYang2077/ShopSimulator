@@ -143,7 +143,7 @@ var Workshop = class extends PrepPage {
 预售未退本金 ` +
           K(U2(e)) +
           `
-本局筹备已结束。`,
+本局创业已结束。`,
         ["再开一局", this.p.restart],
         ["回到主菜单", this.p.title],
       );
@@ -221,7 +221,7 @@ var Workshop = class extends PrepPage {
           ),
           this.text(
             s.menu.ready +
-              " 款有料  \xB7  " +
+              " 款备料齐  \xB7  " +
               s.staff.people.length +
               " 人排班  \xB7  " +
               s.site.seats +
@@ -271,7 +271,7 @@ var Workshop = class extends PrepPage {
                   e.lot.title +
                   `
 当前现金 ` + K(o.cash) +
-                  "\n技术费 " + K(s.tech.total) + " · 扣后余额 " + K(o.cash - s.tech.total) +
+                  "\n开业技术费 " + K(s.tech.total) + " · 扣后余额 " + K(o.cash - s.tech.total) +
                   "\n" + s.tech.items.map(({k}) => g1[k] + " " + techLabel(o, k)).join("、") +
                   `
 ` +
@@ -281,7 +281,7 @@ var Workshop = class extends PrepPage {
                       ` 条经营提醒。
 `
                     : "") +
-                  "剪彩后即可进入第三阶段正式开门迎客，同时永久保留此刻的开业筹备账单。",
+                  "剪彩后即可正式开门迎客，同时永久保留此刻的开业筹备账单。",
                 [
                   "确认剪彩",
                   () => {
@@ -369,7 +369,7 @@ var Workshop = class extends PrepPage {
                 () => {
                   if (enterOperations(e)) {
                     this.open();
-                    e.toast("正式营业第 1 天！可随时调整菜单与排班，点底部「开门营业」开始", "ok");
+                    e.toast("第 1 天开张准备就绪！核对菜单与排班后，点下方横幅即可开门营业", "ok");
                   }
                 },
                 N2,
@@ -395,7 +395,7 @@ var Workshop = class extends PrepPage {
           this.box(15, 139, 402, 111, 14, U1),
           this.text("现金 " + K(s.cash), 32, 168, 22, "white"),
           this.text("待还 " + K(s.owing), 400, 168, 15, "#ffe2b0", "right"),
-          this.text("初始 " + K(i.capital) + "  \xB7  净支出 " + K(s.net), 32, 204, 15, "#b9ecd7"),
+          this.text("初始 " + K(i.capital) + "  \xB7  筹备净开销 " + K(s.net), 32, 204, 15, "#b9ecd7"),
           this.text(
             "押金 " +
               (s.contracts ? K(s.contracts.withheld) : "¥0") +
@@ -423,7 +423,7 @@ var Workshop = class extends PrepPage {
                       this.box(31, l + 44 + h * 41, 367, 1, 0, "#e6d8bc"));
                   }),
                   this.text(
-                    "保留筹备存档，正式营收留到下一期。",
+                    "开业筹备账单已永久归档，日常营收可在营业日结中查看。",
                     216,
                     l + s.breakdown.length * 41 + 35,
                     14,
@@ -434,13 +434,13 @@ var Workshop = class extends PrepPage {
           this.footer(
             "返回剪彩",
             this.celebrate,
-            isOperating(i) ? "回到门店经营" : "正式开门迎客",
+            isOperating(i) ? "回到店内" : "正式开门迎客",
             isOperating(i)
               ? this.open
               : () => {
                   if (enterOperations(o)) {
                     this.open();
-                    o.toast("正式营业第 1 天！点击底部「开门营业」开始迎客", "ok");
+                    o.toast("第 1 天开张准备就绪！核对菜单与排班后，点下方横幅即可开门营业", "ok");
                   }
                 },
             N2,

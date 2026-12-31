@@ -608,7 +608,7 @@ var M4 = (t) =>
       let { p: o, s: i } = this,
         s = n.brand;
       this.grid((r) => {
-        this.top("加盟履约 \xB7 " + s.name, e);
+        this.top("加盟管理 \xB7 " + s.name, e);
         let l = k2(i, n);
         (this.viewport(91, this.base - 6, 528, r, (a) => {
           (this.box(15, a + 1, 402, 137),
@@ -634,7 +634,7 @@ var M4 = (t) =>
               ["总部带店", () => this.coach(n)],
               ["采购与整改", () => this.compliance(n)],
               ["查看签约记录", () => this.log(() => this.manage(n, e), 3)],
-              ["脱牌与转让", () => this.exit(n, e)],
+              ["退出或转让", () => this.exit(n, e)],
             ].forEach(([h, f], d) =>
               this.button(
                 15 + 205 * (d % 2),

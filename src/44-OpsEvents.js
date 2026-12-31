@@ -68,16 +68,16 @@ function maybeTriggerOpsEvent(p) {
     const fault = { id: pick.id, name, urgentCost, normalCost, untilDay: 0 };
     ask(
       "突发状况 · " + name + "故障",
-      "营业中 " + name + " 突然异响停机，不修会导致今日出餐产能下降 25%。",
+      "营业中 " + name + " 突然异响停机，不修会导致今日出餐速度下降 25%。",
       [
-        "急召师傅抢修（" + K(urgentCost) + "，立刻恢复）",
+        "今日抢修（" + K(urgentCost) + "，立刻恢复）",
         () => {
           if (s.cash < urgentCost) {
             ops.faults.push(fault);
             p.toast("现金不足，设备暂带病运行，可去装修页维修", "warn");
           } else {
             s.cash -= urgentCost;
-            q1(s, "维修/" + ops.day, "抢修" + name, "当日恢复产能", urgentCost);
+            q1(s, "维修/" + ops.day, "抢修" + name, "当日恢复出餐速度", urgentCost);
             logEvent(name + "抢修", "花费 " + K(urgentCost) + " 立即恢复");
             p.toast(name + " 已修好，继续营业", "ok");
           }
@@ -85,7 +85,7 @@ function maybeTriggerOpsEvent(p) {
         },
       ],
       [
-        "预约次日平价修（" + K(normalCost) + "，今日降产能）",
+        "明日平价修（" + K(normalCost) + "，今日出餐变慢）",
         () => {
           if (s.cash >= normalCost) {
             s.cash -= normalCost;
@@ -93,17 +93,17 @@ function maybeTriggerOpsEvent(p) {
             q1(s, "维修/" + ops.day, "预约维修" + name, "次日恢复", normalCost);
           }
           ops.faults.push(fault);
-          logEvent(name + "降产能", "预约次日修，今日产能 -25%");
-          p.toast("今日先降产能顶住，明日修好", "info");
+          logEvent(name + "故障", "预约明日修，今日出餐变慢 25%");
+          p.toast("已预约明日维修，今日出餐稍慢", "info");
           resume();
         },
       ],
       [
-        "先不管，带病顶着用（免费，持续降产能）",
+        "暂不处理（免费，出餐持续变慢）",
         () => {
           ops.faults.push(fault);
-          logEvent(name + "带病运转", "持续降产能，可在装修页随时维修");
-          p.toast("可在「装修」或「门店总览」随时安排维修", "warn");
+          logEvent(name + "带病运转", "出餐持续变慢，可在装修页随时维修");
+          p.toast("可在店内横幅或底部「装修」随时安排维修", "warn");
           resume();
         },
       ],
@@ -117,13 +117,13 @@ function maybeTriggerOpsEvent(p) {
       "突发状况 · " + member.name + "临时请假",
       member.name + " 家里急事今天请假一天，店里人手紧张，怎么安排？",
       [
-        "急招日结替班工（付 ¥240，保住产能）",
+        "急招日结替班工（付 ¥240，保住出餐速度）",
         () => {
           if (s.cash >= 240) {
             s.cash -= 240;
             q1(s, "替班/" + ops.day, "临时替班工", member.name + "请假代班", 240);
             logEvent("请假代班", "付 ¥240 找替班保住今日出餐");
-            p.toast("替班已到岗，产能正常", "ok");
+            p.toast("替班已到岗，出餐正常", "ok");
           } else {
             ops.market.tempLeave.push({ memberId: member.id, day: ops.day });
             p.toast("现金不足，今日只能少人顶班", "warn");
@@ -132,11 +132,11 @@ function maybeTriggerOpsEvent(p) {
         },
       ],
       [
-        "少一人硬扛今日（免费，高峰易排队）",
+        "少一人顶班（免费，高峰易排队）",
         () => {
           ops.market.tempLeave.push({ memberId: member.id, day: ops.day });
           logEvent(member.name + "请假", "今日少 1 人上班，注意排队");
-          p.toast("已批准请假，今日产能偏紧", "info");
+          p.toast("已批准请假，今日人手偏紧", "info");
           resume();
         },
       ],
@@ -147,7 +147,7 @@ function maybeTriggerOpsEvent(p) {
   if (kind === "hygiene") {
     const risky = store.expired > 0 || store.soon >= 2;
     ask(
-      "市监与食安突击抽查",
+      "食安突击抽查",
       risky
         ? "检查人员到店，发现后厨有 " + (store.expired + store.soon) + " 批过期或临期原料未清理！"
         : "检查人员到店抽查冷链、台账与原料效期，目前后厨整洁合规。",
@@ -171,7 +171,7 @@ function maybeTriggerOpsEvent(p) {
               },
             ],
             [
-              "硬着头皮接受处罚（罚 ¥1,000，口碑 -0.25）",
+              "接受处罚（罚 ¥1,000，口碑 -0.25）",
               () => {
                 const fine = 1000,
                   pay = Math.min(s.cash, fine);
@@ -179,7 +179,7 @@ function maybeTriggerOpsEvent(p) {
                 if (fine > pay) s.debt = (s.debt || 0) + (fine - pay);
                 ops.rating = Number(Math.max(1.5, ops.rating - 0.25).toFixed(2));
                 q1(s, "罚款/" + ops.day, "食安抽查罚款", "未及时清理过期/临期料", fine);
-                opsAddReview(ops, s, { stars: 2, channel: "堂食", dish: "门店卫生", tag: "卫生扣分", text: "听说被抽查通报了，有点担心食材新鲜度。" });
+                opsAddReview(ops, s, { stars: 2, channel: "堂食", dish: "到店体验", tag: "卫生扣分", text: "听说被抽查通报了，有点担心食材新鲜度。" });
                 logEvent("卫生抽查受罚", "罚款 ¥1,000，口碑下降");
                 p.toast("被罚 ¥1,000 且影响评分", "warn");
                 resume();
@@ -191,7 +191,7 @@ function maybeTriggerOpsEvent(p) {
               "配合完成例行检查（评分 +0.08）",
               () => {
                 ops.rating = Number(Math.min(5, ops.rating + 0.08).toFixed(2));
-                opsAddReview(ops, s, { stars: 5, channel: "堂食", dish: "后厨卫生", tag: "食安好评", text: "店里明厨亮灶很干净，吃着放心！" });
+                opsAddReview(ops, s, { stars: 5, channel: "堂食", dish: "明厨亮灶", tag: "食安好评", text: "店里明厨亮灶很干净，吃着放心！" });
                 logEvent("食安抽查优秀", "全项达标，门店口碑 +0.08");
                 p.toast("抽查全项达标，口碑 +0.08！", "ok");
                 resume();
@@ -204,10 +204,10 @@ function maybeTriggerOpsEvent(p) {
 
   if (kind === "complaint") {
     ask(
-      "突发客诉 · 顾客反映出餐洒漏/口感异常",
-      "一位顾客发消息要求赔付并威胁打一星差评，怎么处理？",
+      "突发客诉 · 顾客反映出品异常",
+      "一位顾客发消息要求赔付并表示要打一星差评，怎么处理？",
       [
-        "诚恳致歉 + 全额退款赠饮（¥45，稳住评分）",
+        "诚恳致歉 + 全额退款安抚（¥45，稳住评分）",
         () => {
           const pay = Math.min(s.cash, 45);
           s.cash -= pay;
@@ -228,12 +228,12 @@ function maybeTriggerOpsEvent(p) {
         },
       ],
       [
-        "拒绝赔付（免费，收获一星差评）",
+        "拒绝赔付（免费，可能招来差评）",
         () => {
           ops.rating = Number(Math.max(1.5, ops.rating - 0.2).toFixed(2));
-          opsAddReview(ops, s, { stars: 1.5, channel: "外卖", dish: "客诉处理", tag: "服务差评", text: "洒了一半商家还不管，态度差，避雷！" });
+          opsAddReview(ops, s, { stars: 1.5, channel: "外卖", dish: "外卖售后", tag: "服务差评", text: "洒了一半商家还不管，态度差，避雷！" });
           logEvent("客诉升级差评", "拒赔导致一星差评，口碑 -0.20");
-          p.toast("收到一条置顶一星差评", "warn");
+          p.toast("收到一条一星差评", "warn");
           resume();
         },
       ],
@@ -263,8 +263,8 @@ function maybeTriggerOpsEvent(p) {
     logEvent("周边新开竞品", "附近新开一家同行抢客，注意稳住口碑");
     ask(
       "街区动态 · 附近新开一家同类门店",
-      "同街区新开了一家竞争对手正在发传单拉客，自然过路客转化短期受压。",
-      ["去营运看外卖/达人策略", () => { resume(); openOpsHub(p.workshop, 2); }],
+      "同街区新开了一家竞争对手正在发传单拉客，附近过路客短期会被分流。",
+      ["去调整外卖与引流", () => { resume(); openOpsHub(p.workshop, 2); }],
       ["靠老客和出品硬实力应对", resume],
     );
   } else {
@@ -273,7 +273,7 @@ function maybeTriggerOpsEvent(p) {
     ask(
       "街区动态 · 附近同行发起 3 天价格战",
       "隔壁同行推出低价引流活动，未来 3 天周边客流分流约 18%。",
-      ["去营运调整满减/活动", () => { resume(); openOpsHub(p.workshop, 2); }],
+      ["去调整外卖满减", () => { resume(); openOpsHub(p.workshop, 2); }],
       ["不打价格战，稳住毛利", resume],
     );
   }
@@ -369,11 +369,12 @@ function completeShopSale(p, buyer) {
   const pendingPayroll = Math.round(ops.billing.accruedPayroll || 0);
   const netProceeds = buyer.offer + val.depositBack - unpaid - pendingPayroll;
   s.cash += netProceeds;
+  const shortBuyer = buyer.name.replace(/（.*?）/, "");
   q1(
     s,
     "转让成交/" + ops.day,
     r0(s) + " · 转让成交",
-    "买家 " + buyer.name + " 接手，转让费 " + K(buyer.offer) + " + 退押金 " + K(val.depositBack) +
+    "买家 " + shortBuyer + " 接手，转让费 " + K(buyer.offer) + " + 退押金 " + K(val.depositBack) +
       (unpaid + pendingPayroll ? " - 结清货款工资 " + K(unpaid + pendingPayroll) : ""),
     -netProceeds,
   );

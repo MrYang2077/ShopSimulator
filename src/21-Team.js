@@ -226,7 +226,7 @@ var j4 = (t, n) => K(n) + (t.part ? "/时" : "/月"),
               this.hit(15, m, 260, 104, () => this.salary(b)),
               (m += 116));
           (this.text(
-            "在册人手 \xB7 " + c.length + " 人" + (g ? "  /  已离职 " + g + " 人" : ""),
+            "当前团队 \xB7 " + c.length + " 人" + (g ? "  /  已离职 " + g + " 人" : ""),
             21,
             m + 17,
             16,
@@ -250,7 +250,7 @@ var j4 = (t, n) => K(n) + (t.part ? "/时" : "/月"),
                 ? b.leaveAt
                   ? "已提离职"
                   : j4(b, b.pay) +
-                    (!b.part && a4(b, a.hours) > b.pay ? " · 折月 " + K(a4(b, a.hours)) + "(含加班)" : "")
+                    (!b.part && a4(b, a.hours) > b.pay ? " · 预计月薪 " + K(a4(b, a.hours)) + "（含加班）" : "")
                 : A1(b.at) + " 到岗"
               : "不计工资";
             (this.text(y, 94, m + 51, 14, b.leaveAt ? r1 : q),
@@ -450,7 +450,7 @@ var j4 = (t, n) => K(n) + (t.part ? "/时" : "/月"),
             `
 本周 ` +
             t3(e, r.hours) +
-            " 小时，折月 " +
+            " 小时，预计月薪 " +
             K(a4(e, r.hours)) +
             `。
 ` +
@@ -574,7 +574,7 @@ var j4 = (t, n) => K(n) + (t.part ? "/时" : "/月"),
             y + 247,
             373,
             41,
-            u ? "等待审核" : f ? "查看办理状态" : a.permit ? "增补经营范围" : "联办证照",
+            u ? "等待审核" : f ? "查看办理状态" : a.permit ? "增补经营范围" : "办理证照",
             p,
             f && !u ? l1 : D,
             f && !u ? D : "white",

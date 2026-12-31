@@ -2,7 +2,7 @@
 const OPS_COUPONS = [
   { id: 0, name: "不设满减", threshold: 0, off: 0, share: 0, lift: 1.0, desc: "原价售卖，保毛利但自然流量偏低" },
   { id: 1, name: "满20减3", threshold: 20, off: 3, share: 0.8, lift: 1.22, desc: "温和引流，商家承担 ¥2.4/单" },
-  { id: 2, name: "满25减6", threshold: 25, off: 6, share: 0.85, lift: 1.44, desc: "拉单明显，注意客单较低品类会被压薄毛利" },
+  { id: 2, name: "满25减6", threshold: 25, off: 6, share: 0.85, lift: 1.44, desc: "拉单明显，商家承担 ¥5.1/单，客单偏低时易压薄毛利" },
   { id: 3, name: "满20减8", threshold: 20, off: 8, share: 0.9, lift: 1.68, desc: "激进冲量，商家承担 ¥7.2/单，极易赔本赚吆喝" },
 ];
 const OPS_ADS = [0, 50, 150, 300];
@@ -11,7 +11,7 @@ const OPS_MILESTONES = [
   { id: "profit1", title: "首个盈利日", desc: "单日经营净利转正" },
   { id: "month1", title: "稳健首月", desc: "累计营业满 30 天且累计经营净利为正" },
   { id: "payback", title: "正式回本", desc: "累计经营净回款覆盖全部前期开店投入" },
-  { id: "chain_ready", title: "分店资格解锁", desc: "累计盈利、现金储备充足且已有资深员工可提拔为店长（三期下开分店）" },
+  { id: "chain_ready", title: "分店资格解锁", desc: "累计盈利、现金储备充足且已有资深员工可提拔为店长（分店扩张敬请期待）" },
 ];
 
 function activeStore(s) {
@@ -56,9 +56,9 @@ function opsWindow(s, lot) {
 function opsBuildKolPool(s, day) {
   const seed = (s.seed || 1) * 97 + day * 31 + (s.mapId || 0) * 13;
   const pick = (arr, k) => arr[Math.abs(seed + k * 19) % arr.length];
-  const n1 = pick(["小满爱吃", "阿泽逛街", "林记寻味", "早八打工人", "街角饭搭子"], 1);
-  const n2 = pick(["津口吃货局", "城南探店王", "本地周末榜", "老街觅食记", "小城干饭团"], 2);
-  const n3 = pick(["大胃阿凯", "百万食探团", "爆款美食官", "全城必吃榜", "流量探店姐"], 3);
+  const n1 = pick(["小满爱吃", "阿远逛街", "林记寻味", "早八打工人", "街角饭搭子"], 1);
+  const n2 = pick(["街头吃货局", "城南探店王", "本地周末榜", "老街觅食记", "小城干饭团"], 2);
+  const n3 = pick(["大胃阿凯", "百万食探团", "爆款美食官", "全城必吃榜", "热榜探店姐"], 3);
   const fake2 = Math.abs(seed + 7) % 4 === 0;
   const fake3 = Math.abs(seed + 13) % 3 === 0;
   return [
@@ -129,7 +129,7 @@ function opsBeginKolCheck(s, k) {
     k.checkUntil = s.time + 20;
     return "已开始核查，回店继续营业，20 分钟后出结果";
   }
-  if (!y2(s, 20, 0)) return "当前余额不足以推进时间";
+  if (!y2(s, 20, 0)) return "当前现金不足以支付跨日开销，暂无法推进核查";
   k.verified = true;
   return k.clue;
 }
@@ -383,7 +383,7 @@ function opsUpcomingWarnings(s) {
       text: "供应商赊账 " + K(amount) + (late ? " 已逾期，每日每笔收 1%（至少 5 元）" : " 将在两天内到期") });
   }
   if (ops.faults.length)
-    list.push({ kind: "fault", urgent: true, text: ops.faults.map((f) => f.name).join("、") + "故障降产能" });
+    list.push({ kind: "fault", urgent: true, text: ops.faults.map((f) => f.name).join("、") + "故障，出餐变慢" });
   return list;
 }
 
@@ -664,11 +664,12 @@ function opsSettleTicket(s, lot, ticket, cap) {
 
   const revChance = orderStar < 3.6 ? 0.34 : ops.reviews.length < 3 ? 0.45 : 0.16;
   if (rand() < revChance) {
-    const authors = ["街坊林姐", "早八阿泽", "巷口老周", "写字楼Lily", "宝妈晴晴", "附近小陈", "爱喝茶的阿明", "加班小吴", "下班顺路买", "回头客晓雯"];
+    const authors = ["街坊林姐", "早八阿明", "巷口老周", "写字楼小莉", "宝妈晴晴", "附近小陈", "爱逛吃的阿杰", "加班小吴", "下班小唐", "邻居晓雯"];
     const pick = (arr) => arr[Math.floor(rand() * arr.length)];
     const author = pick(authors);
     const isRegular = patience ? patience.type === "熟客" : orderStar >= 4.2 && ops.regulars > 4 && rand() < 0.35;
     const dn = B0(dish);
+    const isDrink = isBarKind(dish.k);
     const roundedStars = Math.round(orderStar * 2) / 2;
     let tag = isRegular ? "熟客好评" : "好评",
       text = "";
@@ -683,7 +684,7 @@ function opsSettleTicket(s, lot, ticket, cap) {
             ])
           : pick([
               dn + "用料一般，香味淡了点，提升下品质会更好。",
-              dn + "喝着/吃着略显普通，品质和预期有点落差。",
+              dn + (isDrink ? "喝着" : "吃着") + "略显普通，品质和预期有点落差。",
             ]);
       } else if (minDim === speedScore) {
         tag = "出餐慢";
@@ -719,24 +720,26 @@ function opsSettleTicket(s, lot, ticket, cap) {
       text = ch === 2
         ? pick([
             "外卖封口严实保温好，" + dn + "送到还是热乎顺口，点赞！",
-            "骑手送得快，包装一点没洒，" + dn + "配满减挺划算！",
-            "已经是第 N 次点外卖了，" + dn + "每次出品都很稳。",
+            ops.delivery.couponTier > 0
+              ? "骑手送得快，包装一点没洒，" + dn + "配满减挺划算！"
+              : "骑手送得快，包装一点没洒，" + dn + "性价比挺不错！",
+            "已经是回头点过好几次外卖了，" + dn + "每次出品都很稳。",
           ])
         : ch === 1
           ? pick([
-              "顺路带走一杯" + dn + "，出餐利索打包结实，好评！",
+              "顺路带走一" + (isDrink ? "杯" : "份") + dn + "，出餐利索打包结实，好评！",
               "打包很快不用久等，" + dn + "味道很正，路过还会买。",
             ])
           : pick([
               "店里挺温馨干净，" + dn + "新鲜顺口，已经成固定回头客！",
-              "老板/店员态度热情，" + dn + "现做香喷喷，坐着很舒服。",
+              "店里招呼热情，" + dn + "现做香喷喷，坐着很舒服。",
               "街坊推荐来的，" + dn + "真材实料性价比高，值得常来！",
             ]);
     } else {
       text = ch === 2
         ? pick([
             dn + "外卖包装不错，味道在线，下回试试店里别的招牌。",
-            "送到温度还行，" + dn + "口味稳定，工作餐省心之选。",
+            "送到温度还行，" + dn + "口味稳定，" + (isDrink ? "下午续命省心之选。" : "工作餐省心之选。"),
           ])
         : pick([
             dn + "味道在线、出餐挺顺，价格公道，下次还会再来。",

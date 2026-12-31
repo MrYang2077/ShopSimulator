@@ -80,7 +80,7 @@ var Guide = class extends Paper {
           this.icon("book", 42, 554, 21, D),
           this.text("已查 " + a.filter(Boolean).length + " / " + i3.length + " 项", 63, 555, 14, D),
           this.text("结果自动记入本店笔记", 398, 555, 14, D, "right", !1),
-          this.button(15, 587, 197, 44, "实地看铺", () => e.lease.inspect(() => this.study(back))),
+          this.button(15, 587, 197, 44, "实地量房", () => e.lease.inspect(() => this.study(back))),
           this.button(
             220,
             587,
@@ -91,7 +91,7 @@ var Guide = class extends Paper {
             "white",
             D,
           ),
-          this.button(15, 643, 402, 41, "返回上一页", back, "white", q));
+          this.button(15, 643, 402, 41, "返回", back, "white", q));
       });
     };
     this.news = () => {
@@ -119,12 +119,12 @@ var Guide = class extends Paper {
           (i
             .slice(0, 1)
             .map((r) => r.title + " \xB7 " + E6(r, this.p.s.time).answers[3])
-            .join("") || "紫色为营业转让，橙色为招租。"),
+            .join("") || "紫色为营业中转让，橙色为招租空铺。"),
         ["查看营业中转让", e.saleList],
         ["查看空铺", e.vacancyList],
         ...s.slice(-3).map((r) => ["新挂牌 \xB7 " + r.title, () => e.locate(r)]),
         ["安排时间", e.time],
-        ["返回地图", e.close],
+        ["回到地图", e.close],
       );
     };
     this.live = (e = 0) => {
@@ -213,7 +213,7 @@ var Guide = class extends Paper {
               "电表、漏水和旧设备查过吗？",
               p?.body,
               "拿查验结果去谈转让费，别替报废设备付第二遍钱。",
-              "先到查铺页验电试机。",
+              "先到「查铺与隐患」里验电试机。",
               X3.equipment,
             ],
           ],
@@ -244,7 +244,7 @@ var Guide = class extends Paper {
               this.page(() => {
                 if (
                   (this.head(
-                    "模拟连麦  \xB7  " + (k + 1) + " / 3     " + f1(i.time),
+                    "连麦中  \xB7  " + (k + 1) + " / 3     " + f1(i.time),
                     l[e],
                     o.close,
                     145,
@@ -292,7 +292,7 @@ var Guide = class extends Paper {
                   (C.forEach((S, R) => this.text(S, 32, 436 + (R - (C.length - 1) / 2) * 29, 15)),
                     k < 2 && this.button(16, 532, 400, 57, "接着聊", () => w(k + 1)));
                 } else
-                  (this.text("按目前掌握的资料回答", 22, 437, 14, q),
+                  (this.text("按已有线索回答", 22, 437, 14, q),
                     J(16, 464, 400),
                     this.hit(16, 464, 400, 76, () => w(k, !0)));
                 this.button(16, 621, 400, 55, "结束连麦", o.close, "white", q);
@@ -593,7 +593,7 @@ var Guide = class extends Paper {
           ),
           this.text(G1(d.profit), 30, 217, 30, d.profit < 0 ? r1 : D),
           this.text(
-            d.margin > 0 ? "保本 " + d.threshold + " 单 / 天" : "单均贡献不足，无法保本",
+            d.margin > 0 ? "保本 " + d.threshold + " 单 / 天" : "每单毛利不足，无法保本",
             398,
             217,
             15,
@@ -605,16 +605,16 @@ var Guide = class extends Paper {
           this.text("外卖 " + d.delivery + " 单", 398, 278, 13, Q1, "right"),
           this.box(15, 314, 402, 209),
           T("店前日均经过", d.pass + " 人次", 340),
-          T("单均贡献 \xB7 含外卖折减", "\xA5" + d.margin, 378),
+          T("每单毛利 \xB7 含外卖折减", "\xA5" + d.margin, 378),
           T("月固定支出", G1(d.fixed), 415),
           T(
-            "水电 / 物业 / 摊销",
+            "水电 / 物业 / 分摊",
             G1(d.utilities) + " / " + G1(d.management) + " / " + G1(d.monthly),
             452,
           ),
           T("预留开业款后余额", G1(w), 490, k ? r1 : D),
           this.text(
-            "按未来七天折算，装修设备、修缮、转让与加盟按租期摊销。",
+            "按未来七天折算，装修设备、修缮、转让与加盟按租期分摊。",
             216,
             545,
             12,
@@ -623,7 +623,7 @@ var Guide = class extends Paper {
           ),
           this.text(
             i.brand && i.venture?.active
-              ? "已付加盟项目不重复预留。抽成按模拟售价计。"
+              ? "已付加盟项目不重复预留，抽成按参考售价估算。"
               : "开业款仅作预算，未扣除。未计税费及个人生活费。",
             216,
             564,
@@ -696,7 +696,7 @@ var Guide = class extends Paper {
         }),
           this.box(15, 399, 402, 169),
           this.text("同品类换铺 \xB7 自营假设", 31, 423, 15),
-          x.length || this.text("未询过其他店租金，无法同价目对照。", 31, 458, 14, q),
+          x.length || this.text("未询过其他店租金，暂无法横向对比。", 31, 458, 14, q),
           x.forEach((z, Z) => T(z.title, z.result, 454 + Z * 35)),
           this.text(
             d.profit < 0
@@ -713,7 +713,7 @@ var Guide = class extends Paper {
         580,
         195,
         45,
-        e === 1 ? "核对隐瞒与支出" : "查看笔记",
+        e === 1 ? "查看隐患与明细" : "查看笔记",
         e === 1 ? P : () => o.notes(0),
         "white",
         D,

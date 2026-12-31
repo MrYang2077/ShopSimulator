@@ -281,7 +281,7 @@ function drawMallMap(p,view,units,actions){
       action(126,125,"铺位详情","detail");
       action(259,146,"联系房东","landlord",true);
     }else if(state==="转让"&&!p.s.sign){
-      action(13,190,"查看店铺","detail");
+      action(13,190,"调查同行","detail");
       action(211,194,"洽谈转让","owner",true);
     }else action(13,392,state==="我的店"?"返回我的店":state==="招租"?"查看铺位":"查看店铺","detail",true);
   }else{

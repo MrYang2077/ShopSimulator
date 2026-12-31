@@ -136,7 +136,7 @@ class InteriorVisit extends PrepPage {
     let view = 0, level=shopLevel(shape);
     this.grid((scroll) => {
       this.top(lot.title + " · 看店内", back);
-      this.tabs(15, 82, 402, 42, ["交付俯视图", "交接清单"], view, (i) => {
+      this.tabs(15, 82, 402, 42, ["铺面实景", "交接清单"], view, (i) => {
         view = i;
         this.resetScroll();
       });
@@ -165,8 +165,8 @@ class InteriorVisit extends PrepPage {
                 (shape.stair?"每层 ":"")+level.w.toFixed(1) +
                 " × " +
                 shape.h.toFixed(1) +
-                " 米，按实际轮廓交铺。"
-            : "按交付状态绘制，精确面积需实地测量。",
+                " 米，按实测格局交铺。"
+            : "按交付状态展示，精确面积需实地量房。",
           20,
           this.base - 26,
           13,
@@ -188,7 +188,7 @@ class InteriorVisit extends PrepPage {
           });
         });
       }
-      this.footer("返回看铺", back, "联系房东", () => {
+      this.footer("返回", back, "联系房东", () => {
         this.p.locate(lot);
         this.p.landlord();
       });
