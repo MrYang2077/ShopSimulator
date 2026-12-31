@@ -1031,17 +1031,42 @@ function test() {
     assert(sfBasket.totalDishCount >= 3, "3p stir-fry should order 3-4 dishes, got " + sfBasket.totalDishCount);
     assert(sfBasket.addons.some((a) => a.name === "米饭" && a.qty === 3), "3p stir-fry should include 3x rice");
 
-    // Order mode split: presale/takeout/delivery never QR; dine-in-heavy hotpot mostly QR with some cash counter
+    // Order mode split: presale/takeout/delivery never QR; dine-in-heavy shops mostly QR with some cash counter
     const hpProf = opsDiningProfile(47, null);
-    assert.equal(opsOrderMode(hpProf, 0, true, 12, true, detRand), "presale");
-    assert.equal(opsOrderMode(hpProf, 1, true, 12, false, detRand), "takeout");
-    assert.equal(opsOrderMode(hpProf, 2, true, 12, false, detRand), "delivery");
+    assert.equal(opsOrderMode(hpProf, 0, true, 12, true, detRand, 0.88), "presale");
+    assert.equal(opsOrderMode(hpProf, 1, true, 12, false, detRand, 0.88), "takeout");
+    assert.equal(opsOrderMode(hpProf, 2, true, 12, false, detRand, 0.88), "delivery");
     let qrCnt = 0, cashCnt = 0;
     for (let i = 0; i < 200; i++) {
-      if (opsOrderMode(hpProf, 0, true, 12, false, detRand) === "qr") qrCnt++;
+      if (opsOrderMode(hpProf, 0, true, 12, false, detRand, 0.88) === "qr") qrCnt++;
       else cashCnt++;
     }
     assert(qrCnt > 140 && cashCnt > 5, "hotpot should be mostly QR with some counter cash guests");
+
+    // Universal archetypes: lounge duration, broth dipping sauce, cross-category food+drink combo, and dynamic seat-scale QR
+    const cafeMin = opsDineDuration(15, null, 3, () => 0.5);
+    assert(cafeMin >= 40 && cafeMin <= 65, "3p dessert/lounge should dine ~45-60m, got " + cafeMin);
+    const mixState = F4(s);
+    mixState.cash = 500000;
+    _1(mixState).dishes = [11, 0]; // 麻辣烫 + 奶茶 跨品类混卖
+    for (const d of T4(mixState)) assert.equal(s7(mixState, { ...d, live: true, channels: [true, true, true] }), "");
+    const mixMenu = T4(mixState).filter((d) => d.live);
+    let sawBrothAddon = false, sawDrinkPair = false;
+    for (let i = 0; i < 20; i++) {
+      const mb = opsBuildOrderItems(opsDiningProfile(11, null), 0, 2, mixMenu, 1, detRand);
+      if (mb.addons.some((a) => a.name === "麻酱小料" && a.qty === 2)) sawBrothAddon = true;
+      if (mb.items.some((it) => it.dishK === 0) && mb.items.some((it) => it.dishK === 11)) sawDrinkPair = true;
+    }
+    assert(sawBrothAddon, "malatang/broth category should include 麻酱小料");
+    assert(sawDrinkPair, "cross-category hot-food + drink shop should auto-pair drinks with meals");
+    // Pure dine-in shop (even drink/quick) with >=4 seats switches to high QR rate; tiny takeout stall stays mostly counter
+    const quickProf = opsDiningProfile(1, null);
+    let pureDineQr = 0, tinyStallQr = 0;
+    for (let i = 0; i < 200; i++) {
+      if (opsOrderMode(quickProf, 0, false, 8, false, detRand, 1) === "qr") pureDineQr++;
+      if (opsOrderMode(quickProf, 0, true, 2, false, detRand, 0.4) === "qr") tinyStallQr++;
+    }
+    assert(pureDineQr > 110 && pureDineQr > tinyStallQr * 3, "pure dine-in shop should use much higher QR rate than tiny takeout stall");
 
     // 3D OpsLive: 4p QR hotpot group picks 4-seat table, skips counter, settles at seat, waiter serves, eats 1.5h+
     const dineShape = { w: 8, h: 6, doors: [[4, 6]], poly: [[0, 0], [8, 0], [8, 6], [0, 6]] };
