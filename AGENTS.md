@@ -810,3 +810,20 @@ node scripts/project.cjs 记录 "<改动和原因>" "<验证结果、存档影�
   - 更新 docs/handoff.md
   - 更新 src/43-OpsModel.js
   - 更新 tests/shop-ops.cjs
+
+### 2026-12-31 19:30:00（北京时间） · 修正五项商圈客流计算、采购选中状态，新增自动报损
+
+- 按分时客群、定价、门面可见度、路网配送人口与在营同行计算需求，移除客流保底，闭店停单。采购与库存共享保质期管理，默认到期清理，可确认后提前6或12小时报损；按批次记录成本，跨夜先清理再补货。保留旧存档前缀、预付与应付，新增可选偏好及损耗字段。补充营业回归、指南和交接。隔离 Chromium 演示验证供货商、品质切换和高亮、库存与采购联动、确认与取消。未验证 Cocos Creator 和抖音真机，未部署 Cloud Run。
+- 已构建网页与 Play.ts，生成演示，五组 Node 回归通过，已检查 dist 下五个试玩文件。
+- 与上次记录相比有 11 个文件变化，详见下方。
+  - 更新 docs/guide.md
+  - 更新 docs/handoff.md
+  - 更新 src/08-CityMarket.js
+  - 更新 src/11-Drawer.js
+  - 更新 src/18-KitchenAndRoom.js
+  - 更新 src/22-Pantry.js
+  - 更新 src/28-Inquiry.js
+  - 更新 src/43-OpsModel.js
+  - 更新 src/45-OpsLive.js
+  - 更新 src/47-Venues.js
+  - 更新 tests/shop-ops.cjs

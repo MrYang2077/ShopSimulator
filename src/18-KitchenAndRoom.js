@@ -1423,6 +1423,28 @@ function W0(t, n) {
     [i, s] = ao[n.period];
   return o.open < s * 60 && o.close > i * 60;
 }
+// 只报损已到货的散装库存，预付份数、在途和应付账款保留原规则。
+// 预测与执行共用筛选条件。处理只记成本，货款已在采购时入账。
+function pantryWriteOff(s, hours = s.provisions?.discardHours ?? 0, at = s.time, preview = false) {
+  const stock = s.provisions;
+  const result = { count: 0, qty: 0, cost: 0 };
+  if (!stock || hours < 0) return result;
+  for (const batch of stock.batches) {
+    if (batch.removed || !(batch.qty > 0) || !(batch.expires <= at + hours * 60) ||
+        !(stock.orders[batch.id]?.arrival <= at)) continue;
+    result.count++;
+    result.qty = A3(result.qty + batch.qty);
+    result.cost = A3(result.cost + batch.qty * (batch.price ?? L8(batch.item)));
+    if (preview) continue;
+    batch.qty = 0;
+    if (!(batch.sealed > 0)) batch.removed = true;
+  }
+  if (!preview && result.count) {
+    stock.pendingLoss = A3((stock.pendingLoss || 0) + result.cost);
+    stock.lastDiscard = { ...result, at };
+  }
+  return result;
+}
 function u3(t, n) {
   var u;
   let e = v5(t),

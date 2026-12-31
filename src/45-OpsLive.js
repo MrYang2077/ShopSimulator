@@ -128,6 +128,7 @@ var OpsLive = class {
     this.crewKey = null;
     this.state = null;
     this.clock = 0;
+    this.pedBudget = 0;
     this.nextPed = 0;
     this.routeKey = null;
     this.flow = null;
@@ -933,13 +934,20 @@ var OpsLive = class {
       if (rest.length) this.visitQueue.unshift(...rest);
     }
     if (ops.phase === "open" && this.visitQueue.length) this.waitOutside(s, elapsed);
-    // 1. Update street pedestrians even during prep (gentle ambient life)
-    const targetPeds = ops.phase === "open" ? Math.min(6, Math.max(2, Math.round((ops.today?.pass || 10) / 18) + 2)) : 2;
-    // 行人分向走，错开出现时间，同一侧不追尾。
-    if (this.peds.length < targetPeds && this.clock >= (this.nextPed ?? 0)) {
+    // 按本时段的铺前流量安排路人，不以全天累计人数推高深夜街景。
+    // 常速 75 秒等于游戏一小时，拥挤时只展示部分行人。
+    if (this.pedMinute !== s.time || this.pedLot !== lot) {
+      this.pedMinute = s.time;
+      this.pedLot = lot;
+      this.prepRate = ops.phase === "open" ? 0 : it(s, s.time).main;
+    }
+    const walkRate = ops.phase === "open" ? ops.today?.walkRate ?? 0 : this.prepRate;
+    this.pedBudget = walkRate > 0 ? Math.min(1, (this.pedBudget || 0) + walkRate * elapsed / 75000) : 0;
+    if (this.peds.length < 6 && this.pedBudget >= 1 && this.clock >= (this.nextPed ?? 0)) {
       const dir = this.lastDir === 1 ? -1 : 1;
       this.lastDir = dir;
       this.nextPed = this.clock + 1020;
+      this.pedBudget = 0;
       const id = this.uid++;
       this.peds.push({
         id, dir,

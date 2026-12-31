@@ -137,6 +137,116 @@ function test() {
   checkTeamTabs(s, 1, ["招聘","排班"], 1);
   assert.deepEqual(s.team.permit, permitBefore);
 
+  // 营业使用看铺时的客群、招牌可见度、路网人口和营业中竞品。
+  {
+    const drink = {k:0, prices:[12,12,14], channels:[true,true,true]};
+    const expensive = {...drink, k:47, prices:[88,88,90]};
+    const students = [0,100,0,0,0,0,0,0], families = [0,0,0,0,100,0,0,0];
+    const fit = (dish, groups) => opsMarketFit(s, lot, 720, groups, [dish], false).fit;
+    assert(fit(drink,students) > fit(expensive,students));
+    assert(fit(expensive,families) > fit(expensive,students));
+    for (let k=0;k<54;k++) assert(Number.isFinite(fit({...drink,k},students)));
+    const shop = {...lot.shop, width:6, depth:8, corner:false, tree:false};
+    const exposure = changes => {
+      const unit = {...shop,...changes};
+      return opsFrontExposure({shop:unit,site:mn(s.seed,unit,lot.gap)});
+    };
+    assert(exposure({corner:true}) > exposure({}));
+    assert(exposure({tree:true}) < exposure({}));
+    assert(exposure({width:4}) < exposure({width:10}));
+    assert(lot.deliveryPop.home + lot.deliveryPop.office > 0);
+    const reach = (home,office) => opsDeliveryReach({deliveryPop:{home,office}},720);
+    assert(reach(5000,0) > reach(500,0));
+    assert(reach(1000,5000) > reach(1000,0));
+    assert.equal(reach(0,0),0);
+    const rival = {id:77,kind:0,quality:1,open:600,close:1200,d:12,price:12};
+    const pressure = (changes,phase="open") => opsMarketFit({market:{shops:{77:{phase,since:1}}}},
+      {...lot,peers:[{...rival,...changes}]},720,students,[drink],false).competition;
+    assert(pressure({}) < pressure({d:200}));
+    assert(pressure({}) < pressure({price:45}));
+    assert.equal(pressure({close:720}),1);
+    assert.equal(pressure({},"let"),1);
+    assert.equal(pressure({},"empty"),1);
+    assert(lot.peers.every(peer=>peer.price>0 && peer.close>peer.open));
+    const flow = {total:120,g:students};
+    assert.equal(venueFlow({mall:true,floor:1},1320,flow).total,0);
+    for (const live of [false,true]) {
+      const quiet = F4(s);
+      assert.equal(opsStartDay(quiet,lot),"");
+      quiet.local.side = {...quiet.local.side,streams:quiet.local.side.streams.map(()=>0),
+        mall:quiet.local.side.mall.map(()=>0),local:0,staff:0,shops:[0,0,0],metro:null,atTime:null};
+      quiet.ops.regulars=100;
+      const emptyLot={...lot,deliveryPop:{home:0,office:0}};
+      opsStep(quiet,emptyLot,60,null,live);
+      assert.equal(quiet.ops.today.pass,0);
+      assert.equal(quiet.ops.today.pendingTickets.length,0);
+      assert.equal(quiet.ops.today.dineOrders+quiet.ops.today.takeoutOrders+quiet.ops.today.deliveryOrders,0);
+    }
+  }
+
+  // 开业前后，采购设置及弹窗高亮均从持久化选择恢复。
+  for (const operating of [false,true]) {
+    const state=F4(s);
+    if (!operating) { delete state.ops; delete state.openingRecord; }
+    let choices, order, portions;
+    const ui = new PantryPage({s:state,lot,popup:(title,body,...rows)=>{choices=rows;}});
+    ui.cap=cap;
+    ui.order=(e,o)=>{order=e;portions=o;};
+    ui.shop();
+    ui.chooseVendor(order,()=>{});
+    choices[3][1]();
+    ui.savePurchase("grade",2);
+    ui.savePurchase("portions",50);
+    ui.p.s=F4(state);
+    ui.shop();
+    assert.deepEqual([order.source,order.grade,portions],[3,2,50]);
+    ui.chooseVendor(order,()=>{});
+    const selected=choices.filter(c=>c[2]==="#e66415");
+    assert.equal(selected.length,1);
+    assert.match(selected[0][0],/^✓ 生鲜配送/);
+  }
+
+  // 自动报损只处理已到货的现货，保留应付、预付与其他批次；重读和重复执行不重记。
+  {
+    const state=F4(s), prov=state.provisions, now=state.time, cash=state.cash;
+    prov.orders=[{arrival:now,debt:15},{arrival:now+60,debt:0}];
+    const batch={id:0,item:"牛奶",zone:"cold",qty:3,price:2,expires:now};
+    prov.batches=[{...batch,sealed:5},{...batch,expires:now+360},{...batch,expires:now+361},
+      {...batch,id:1,expires:now+180},{...batch,removed:true}];
+    assert.deepEqual(pantryWriteOff(state),{count:1,qty:3,cost:6});
+    assert.equal(prov.batches[0].sealed,5);
+    assert.equal(prov.batches[1].qty,3);
+    assert.equal(pantryWriteOff(state,6,now,true).cost,6);
+    assert.equal(prov.pendingLoss,6);
+    prov.discardHours=6;
+    assert.equal(pantryWriteOff(state).count,1);
+    assert.equal(prov.batches[2].qty,3);
+    assert.equal(prov.batches[3].qty,3);
+    assert.equal(prov.orders[0].debt,15);
+    assert.equal(state.cash,cash);
+    const restored=F4(state);
+    assert.equal(pantryWriteOff(restored).count,0);
+    assert.equal(restored.provisions.pendingLoss,12);
+    assert(y2(restored,1,0));
+    assert.equal(restored.provisions.pendingLoss,18);
+    assert.equal(restored.provisions.batches[3].qty,3);
+  }
+  {
+    const state=F4(s);
+    assert.equal(opsStartDay(state,lot),"");
+    state.time=state.ops.dayCloseAt;
+    const stock=state.provisions;
+    stock.orders=[{arrival:state.time,debt:0}];
+    stock.batches=[{id:0,item:"牛奶",zone:"cold",qty:25,price:2,expires:state.time+1}];
+    state.ops.autoRestock={enabled:true,mode:"fixed",managedV2:true,source:0,grade:1,portions:10};
+    const record=opsCloseDay(state,lot);
+    assert.equal(record.spoilage,50);
+    assert.equal(stock.pendingLoss,0);
+    assert.equal(u3(state,cap).stock.牛奶,10);
+    assert.equal(opsCloseDay(state,lot),record);
+    assert.equal(stock.orders.length,2);
+  }
+
   // 2. Verify s5 skips daily rent & payroll while operating (no double-charging)
   const dailyCheck = s5(s, 1440);
   assert.equal(dailyCheck.staff, 0);

@@ -305,8 +305,8 @@ var gt = "#fff5df",
                     this.hit(Z, M, z, d - 8, V));
                 } else
                   P.length > 23
-                    ? (this.box(Z, M, z, d - 9, 11, "white"),
-                      this.text(P, Z + 10, M + 22, 13, X, "left", !0, z - 18),
+                    ? (this.box(Z, M, z, d - 9, 11, E === "#e66415" ? D : "white"),
+                      this.text(P, Z + 10, M + 22, 13, E === "#e66415" ? "white" : X, "left", !0, z - 18),
                       this.hit(Z, M, z, d - 9, V))
                     : this.button(
                         Z,

@@ -183,13 +183,7 @@ var Inquiry = class extends Paper {
           value: f1(g) + " 路过 " + y + " \xB7 进店 " + v + " 人次",
         };
       }),
-      u = e.mall?mallCoverPrice(e):X1(
-        ([17, 9, 24][a] || 22) *
-          (1 + Math.min(0.26, i.area / 680)) *
-          (n.zone === "high" ? 1.1 : 1) *
-          (r.promo ? 0.86 : 1) *
-          (r.chain ? 1.12 : 1),
-      ),
+      u = marketCoverPrice(n, e, r, a),
       p = l < 0 ? 0 : S0(s, l, r.quality, Math.floor(J0(o.s, { time: 1050 }) / 1440)).delivery;
     (d.push(
       {

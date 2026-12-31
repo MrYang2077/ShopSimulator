@@ -1,3 +1,9 @@
+function pantryChoice(selected, title, action) {
+  return [(selected ? "✓ " : "") + title, action, selected ? "#e66415" : undefined];
+}
+function pantryDiscardLabel(hours) {
+  return hours < 0 ? "打烊清过期" : hours ? "提前 " + hours + " 小时报损" : "自动清过期";
+}
 var PantryPage = class extends PrepPage {
   constructor() {
     super(...arguments);
@@ -68,8 +74,8 @@ var PantryPage = class extends PrepPage {
                 s.popup(
                   "筛选品类",
                   "查看已选择的餐饮项目",
-                  ["全部品类", () => this.menu()],
-                  ...r.dishes.map((d) => [g1[d], () => this.menu(d)]),
+                  pantryChoice(e < 0, "全部品类", () => this.menu()),
+                  ...r.dishes.map((d) => pantryChoice(d === e, g1[d], () => this.menu(d))),
                 ),
               v1,
               X,
@@ -360,8 +366,8 @@ var PantryPage = class extends PrepPage {
     this.p.popup(
       "每日上限",
       "按该餐品所有销售渠道合计",
-      ...[0, 10, 20, 50, 100].map((o) => [o ? o + " 份" : "不限量", () => (e.limit = o)]),
-      [
+      ...[0, 10, 20, 50, 100].map((o) => pantryChoice(o === e.limit, o ? o + " 份" : "不限量", () => (e.limit = o))),
+      pantryChoice(![0, 10, 20, 50, 100].includes(e.limit),
         "自定义",
         () =>
           w2(
@@ -375,20 +381,49 @@ var PantryPage = class extends PrepPage {
             },
             "orders",
           ),
-      ],
+      ),
     );
+  }
+  discardSettings(refresh) {
+    const { p, s } = this;
+    const stock = v5(s), last = stock.lastDiscard;
+    const summary = last ? "\n上次处理 " + A1(last.at) + " · " + last.count + " 批，成本 " + K(last.cost) : "";
+    p.popup("保质期管理", "临期货默认优先用。可提前报损，损耗计入日结，不再扣款。仅处理已到货的现货，不动预付份数。" + summary,
+      ...[0, 6, 12, -1].map(hours => pantryChoice((stock.discardHours ?? 0) === hours, pantryDiscardLabel(hours), () => {
+        const apply = () => {
+          stock.discardHours = hours;
+          const result = pantryWriteOff(s);
+          p.store?.();
+          refresh(result.count);
+          p.toast(result.count ? "已报损 " + result.count + " 批 · " + K(result.cost) : "已设置：" + pantryDiscardLabel(hours), "ok");
+        };
+        if (hours <= 0) return apply();
+        const loss = pantryWriteOff(s, hours, s.time, true);
+        p.popup("确认提前报损？", "剩余保质期不超过 " + hours + " 小时的现货将自动丢弃，无法找回。当前将处理 " +
+          loss.count + " 批，共 " + loss.qty + " 份，成本 " + K(loss.cost) + "。开启补货托管时会按缺口补货。",
+          ["确认开启", apply, "#a04b2f"], ["取消", () => {}]);
+      })));
+  }
+  savePurchase(key, value) {
+    const stock = v5(this.s);
+    (stock.purchase ??= {})[key] = value;
+    if (this.s.ops?.autoRestock) this.s.ops.autoRestock[key] = value;
+    this.p.store?.();
   }
   shop(e) {
     const operating = typeof isOperating === "function" && isOperating(this.s);
     const ar = operating ? ensureOps(this.s, this.p.lot).autoRestock : null;
-    e = e ?? (ar ? ar.portions || 15 : 15);
+    const saved = ar || v5(this.s).purchase;
+    pantryWriteOff(this.s);
+    e = e ?? saved?.portions ?? 15;
+    const source = saved?.source ?? (this.v.active?.site ? 4 : 0);
     const i = {
       quantities: ar
         ? restockNeeds(this.s, this.cap, { ...ar, portions: e })
         : W8(this.s, this.cap, e),
       targets: ar?.targets ? { ...ar.targets } : {},
-      source: ar ? ar.source : this.v.active?.site ? 4 : 0,
-      grade: ar ? ar.grade : 1,
+      source: source === 4 && !this.v.active?.site ? 0 : source,
+      grade: saved?.grade ?? 1,
       credit: false,
     };
     this.order(i, e);
@@ -412,10 +447,9 @@ var PantryPage = class extends PrepPage {
         const ar = operating ? ensureOps(s, r.lot).autoRestock : null;
         if (ar) {
           ar.mode = "fixed";
-          ar.portions = c;
           delete ar.targets;
-          r.store?.();
         }
+        this.savePurchase("portions", c);
         e.quantities = W8(s, this.cap, c);
         delete e.targets;
         this.order(e, c);
@@ -523,8 +557,9 @@ var PantryPage = class extends PrepPage {
                 r.popup(
                   "改用固定份数补货",
                   "每天打烊补齐至设定份数；也可切回「按销量智能补」。",
-                  ...[10, 15, 20, 30, 50].map((x) => ["每款 " + x + " 份", () => a(x)]),
-                  ["自己填份数", () => w2("每款备货", o, "按每款的份数计算", 1, 999, a, "orders")],
+                  pantryChoice(ar.mode === "smart", "按销量智能补", syncSmart),
+                  ...[10, 15, 20, 30, 50].map((x) => pantryChoice(ar.mode !== "smart" && x === o, "每款 " + x + " 份", () => a(x))),
+                  pantryChoice(ar.mode !== "smart" && ![10, 15, 20, 30, 50].includes(o), "自己填份数", () => w2("每款备货", o, "按每款的份数计算", 1, 999, a, "orders")),
                 ),
               ar.mode !== "smart" ? D : v1,
               ar.mode !== "smart" ? "white" : X,
@@ -578,11 +613,11 @@ var PantryPage = class extends PrepPage {
               ...j8.map((x, v) => {
                 const offer = R4(s, {...e, grade: v}, this.cap);
                 const days = offer.rows.length ? Math.min(...offer.rows.map(row => row.shelf)) + "天起" : ["短保", "常规", "长保"][v];
-                return [x + "  " + (offer.total ? K(offer.total) : ["约79折","基准价","约1.24倍"][v]) + " · " + days + " · 预计损耗" + Math.round(100 * (offer.stale ? 0.12 : offer.waste)) + "%", () => {
+                return pantryChoice(v === e.grade, x + "  " + (offer.total ? K(offer.total) : ["约79折","基准价","约1.24倍"][v]) + " · " + days + " · 预计损耗" + Math.round(100 * (offer.stale ? 0.12 : offer.waste)) + "%", () => {
                   e.grade = v;
-                  if (s.ops?.autoRestock) { s.ops.autoRestock.grade = v; r.store?.(); }
+                  this.savePurchase("grade", v);
                   l(c);
-                }];
+                });
               }),
             ),
           v1,
@@ -605,8 +640,10 @@ var PantryPage = class extends PrepPage {
                 : "仓容（升） " + X6.map(zone => z3[zone] + " " + shopVolumeText(h.load[zone]) + "/" + this.cap[zone]).join(" · ");
       (this.box(15, 325, 402, 34, 9, h.limits.length || h.liable ? v1 : a5),
         this.text(b, 26, 342, 12, h.limits.length || h.liable ? r1 : Q1, "left", !0, 380));
-      let y = 367;
-      let viewH = this.showDetail ? u.length * 66 + 64 : 184;
+      this.button(15, 365, 402, 34, "保质期管理 · " + pantryDiscardLabel(s.provisions.discardHours) + "  ▾",
+        () => this.discardSettings(count => count ? this.shop(o) : l(c)), l1, D, 13);
+      let y = 406;
+      let viewH = this.showDetail ? Math.max(190, u.length * 66 + 64) : 184;
       (this.viewport(y, this.base - 8, viewH, c, (x) => {
         if (!this.showDetail) {
           this.box(15, x + 2, 402, 118, 13, "white");
@@ -790,16 +827,16 @@ var PantryPage = class extends PrepPage {
       r = n7.map((l, a) => {
         let c = R4(i, { ...e, source: a, credit: !1 }, this.cap),
           h = (c.travel ? l3(c.travel) : "自提") + " \xB7 " + K(c.total);
-        return [
+        return pantryChoice(a === e.source,
           l + " · " + (a === 4 && c.issue ? "待交付" : h + " · " + c.pack + "份/包"),
           () => {
             if (a === 4 && !this.v.active?.site) return s.toast("总部审铺交付后可下单", "warn");
             e.source = a;
             e.credit = false;
-            if (i.ops?.autoRestock) { i.ops.autoRestock.source = a; s.store?.(); }
+            this.savePurchase("source", a);
             o();
           },
-        ];
+        );
       });
     (this.v.active || r.pop(),
       s.popup(
@@ -866,6 +903,7 @@ var PantryPage = class extends PrepPage {
   stock(e = 0, o = 0) {
     let { s: i, p: s, cap: r } = this,
       l = v5(i);
+    pantryWriteOff(i);
     this.grid((a) => {
       this.headRow(2);
       let c = u3(i, r),
@@ -892,8 +930,10 @@ var PantryPage = class extends PrepPage {
         f.length || c.soon || c.expired ? r1 : q,
         "left",
         !0,
-        385,
+        224,
       ),
+        this.button(248, 245, 169, 34, pantryDiscardLabel(l.discardHours) + " ▾",
+          () => this.discardSettings(() => this.stock(e, a)), l1, D, 13),
         this.tabs(15, 284, 402, 40, ["库存", "在途", "临期过期", "应付"], e, (m) => this.stock(m)));
       let d = l.batches
           .filter(

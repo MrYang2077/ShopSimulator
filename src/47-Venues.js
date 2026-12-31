@@ -186,7 +186,7 @@ function venueFlow(t, n, flow) {
   const open = h >= 10 && h < 22;
   const peak = h >= 11 && h < 14 || h >= 17 && h < 20.5;
   const rate = t.mall ? (open ? (peak ? 1.85 : 1.12) * (x2(n).workday ? 1 : 1.48) *
-      [1,1,0.92,0.84,0.69][t.floor]*mallFootfall(t,h,x2(n).workday) : 0.02) : 0.61;
+      [1,1,0.92,0.84,0.69][t.floor]*mallFootfall(t,h,x2(n).workday) : 0) : 0.61;
   const adjusted = {...flow, g:flow.g.map(v=>v*rate)};
   for (const key of ["school","home","shopping","total","out","ret","pass","enter","exit","wait","metro","activityTrips"])
     if (typeof flow[key] === "number") adjusted[key] *= rate;

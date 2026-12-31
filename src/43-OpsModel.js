@@ -522,6 +522,9 @@ function ensureOps(s, lot) {
   let nextRentAt = cr ? cr.at + periodMonths * 30 * 1440 : s.time + 90 * 1440;
   while (nextRentAt <= s.time) nextRentAt += periodMonths * 30 * 1440;
   const openedAt = s.openingRecord?.at ?? s.time;
+  const purchase = s.provisions?.purchase;
+  const site = s.venture?.active?.site;
+  const source = purchase?.source === 4 && !site ? 0 : purchase?.source ?? 0;
   const initialInvest = Math.max(0, s.openingRecord?.net ?? Math.max(0, s.capital - s.cash));
   const presaleUnits =
     s.team?.presale && !s.team.presale.cancelled ? Math.max(0, s.team.presale.count || 0) : 0;
@@ -556,9 +559,9 @@ function ensureOps(s, lot) {
       enabled: true,
       mode: "smart",
       managedV2: true,
-      source: s.venture?.active?.brand?.supply && s.venture.active.site ? 4 : 0,
-      grade: 1,
-      portions: 15,
+      source: site && s.venture.active.brand.supply ? 4 : source,
+      grade: purchase?.grade ?? 1,
+      portions: purchase?.portions ?? 15,
       lastNote: "",
     },
     billing: {
@@ -605,6 +608,7 @@ function enterOperations(p) {
   } else if (s.time < win.openMin) {
     s.time = win.openMin;
   }
+  pantryWriteOff(s);
   ops.billing.lastPayrollAt = s.time;
   ops.billing.lastLivingDay = Math.floor(s.time / 1440);
   ops.phase = "prep";
@@ -695,6 +699,7 @@ function opsStartDay(s, lot) {
     const nextDay = Math.floor(s.time / 1440) + 1;
     s.time = nextDay * 1440 + win.start * 60;
   }
+  pantryWriteOff(s);
   ops.billing.lastPayrollAt ??= s.time;
   ops.billing.lastLivingDay ??= Math.floor(s.time / 1440);
   ops.phase = "open";
@@ -1237,6 +1242,63 @@ function opsStep(s, lot, dtMin, liveFlow, deferSettle = false) {
   return events;
 }
 
+// 按当前渠道实际在售的品类取均值，避免同一品类多上几款就放大权重。
+function opsMarketFit(s, lot, at, groups, listed, delivery) {
+  const menu = new Map();
+  for (const dish of listed) {
+    if (delivery ? !dish.channels[2] : !(dish.channels[0] || dish.channels[1])) continue;
+    const item = menu.get(dish.k) || { sum: 0, count: 0 };
+    item.sum += dish.prices[delivery ? 2 : dish.channels[0] ? 0 : 1] / (dish.service === "banquet" ? 6 : 1);
+    item.count++;
+    menu.set(dish.k, item);
+  }
+  if (!menu.size) return { fit: 1, competition: 1 };
+  const minute = n2(at, 1440);
+  const spending = lot.side?.spending ?? s.local?.side?.spending ?? 1;
+  const weights = (groups || []).map(v => Math.max(0, v));
+  const total = i5(weights);
+  const budgets = [9, 13, 20, 32, 36, 18, 30, 21]; // 顺序同 U7
+  let fit = 0, competition = 0;
+  for (const [kind, item] of menu) {
+    const price = item.sum / item.count;
+    let match = 0;
+    for (let i = 0; i < weights.length; i++) {
+      const premium = Math.max(0, price / (budgets[i] * spending) - 1);
+      match += weights[i] * gn[kind][i] / (1 + premium * 0.65);
+    }
+    fit += total ? t4((0.4 + 0.6 * match / total) * Math.pow(spending, xn[kind] - 1), 0.35, 1.55) : 1;
+    let pressure = 0;
+    for (const peer of lot.peers || []) {
+      const status = s.market?.shops?.[peer.id];
+      if (status && (!["open", "sale"].includes(status.phase) || status.since > at)) continue;
+      if (minute < peer.open || minute >= peer.close || !K7(peer.kind, D1[peer.kind][1], minute / 60)) continue;
+      const same = peer.name === "火锅店" ? kind === 47 : peer.kind === kind;
+      if (!same && D1[peer.kind][1] !== D1[kind][1]) continue;
+      const peerPrice = peer.price ?? D1[peer.kind][2];
+      const overlap = Math.min(peerPrice, price) / Math.max(1, peerPrice, price);
+      pressure += (same ? 1 : 0.18) * peer.quality * overlap * Math.exp(-peer.d / (delivery ? 230 : 91));
+    }
+    competition += 1 / (1 + pressure * 0.16);
+  }
+  return { fit: fit / menu.size, competition: competition / menu.size };
+}
+
+function opsFrontExposure(lot) {
+  // 看铺时的可见度已计入转角、窄面宽和树遮招牌，不再叠加街角客流。
+  const site = lot.site || {};
+  const wideSign = site.narrow ? 0 : t4(((lot.shop?.width ?? 6) - 6) * 0.018, 0, 0.1);
+  return t4((site.visibility ?? 1) * (1 + wideSign + (site.awning ? 0.03 : 0)), 0.4, 1.3);
+}
+
+function opsDeliveryReach(lot, at) {
+  const pop = lot.deliveryPop;
+  if (!pop) return 1;
+  const h = n2(at, 1440) / 60, workday = x2(at).workday;
+  const office = workday && h >= 8 && h < 19 ? 1 : 0.12;
+  const home = workday && h >= 9 && h < 17 ? 0.62 : 1;
+  return Math.min(1.7, Math.sqrt((pop.home * home + pop.office * office) / 7200));
+}
+
 function opsServeSlice(s, lot, until, layout, cap, kinds, flow, deferSettle = false) {
   const ops = s.ops, today = ops.today, curTime = s.time, step = until - curTime;
   const workers = shopRoster(s).onDuty;
@@ -1252,13 +1314,17 @@ function opsServeSlice(s, lot, until, layout, cap, kinds, flow, deferSettle = fa
     : !available.length ? "当前时段没有供应的餐品"
     : !listed.length ? "当前班次无法制作在售餐品，请检查人员和设备" : "";
   s.time = until;
+  pantryWriteOff(s);
   const spawned = [];
 
   // 1. Pedestrian traffic & environment multipliers
-  const tFlow = it(s, curTime + step / 2);
-  const hourTraffic = Math.max(18, (tFlow.main || 40) * 0.72 + (tFlow.alley || 20) * 0.28);
+  const at = curTime + step / 2;
+  const tFlow = it(s, at);
+  const mallClosed = lot.mall && (hour < 10 || hour >= 22);
+  const hourTraffic = mallClosed ? 0 : Math.max(0, (tFlow.main ?? 0) * 0.72 + (tFlow.alley ?? 0) * 0.28);
   const weather = H2(s.seed, s.mapId ?? 0, curTime);
-  const weatherWalk = weather.kind === "heavy" ? 0.58 : weather.kind === "light" ? 0.78 : 1;
+  // w3 已按天气修正各客群。只有缺少街面数据的旧档需要额外修正。
+  const weatherWalk = tFlow.groups ? 1 : weather.kind === "heavy" ? 0.58 : weather.kind === "light" ? 0.78 : 1;
   const weatherDlv = weather.kind === "heavy" ? 1.52 : weather.kind === "light" ? 1.3 : 1;
   const appeal = Math.min(100, 40 + (layout.style || 0) * 7 + Math.min(20, layout.pieces.filter((pc) => isDecoration(pc.id)).length * 4));
   const appealMult = 0.82 + appeal * 0.0042;
@@ -1289,7 +1355,8 @@ function opsServeSlice(s, lot, until, layout, cap, kinds, flow, deferSettle = fa
   const passExpected = (hourTraffic * weatherWalk * step) / 60;
   const passInSlice = poisson(passExpected);
   today.pass += passInSlice;
-  if (!listed.length) {
+  today.walkRate = hourTraffic * weatherWalk;
+  if (!listed.length || mallClosed) {
     if (!deferSettle) today.seatedNow = today.queueNow = 0;
     return spawned;
   }
@@ -1314,7 +1381,9 @@ function opsServeSlice(s, lot, until, layout, cap, kinds, flow, deferSettle = fa
     : (curHr >= 7 && curHr <= 9) || (curHr >= 11 && curHr <= 13) || (curHr >= 17 && curHr <= 20)
       ? 1.45
       : 0.62;
-  const baseConvert = (isDrink ? 0.058 : 0.052) * mealPeak * appealMult * ratingMult * priceMult * rivalMult * franchiseMult * promoMult * kolMult;
+  const walkMarket = opsMarketFit(s, lot, at, tFlow.groups, listed, false);
+  const walkLift = opsFrontExposure(lot) * walkMarket.fit * walkMarket.competition;
+  const baseConvert = walkLift * (isDrink ? 0.058 : 0.052) * mealPeak * appealMult * ratingMult * priceMult * rivalMult * franchiseMult * promoMult * kolMult;
   const regularBoost = (ops.regulars * 0.14 * mealPeak * step) / Math.max(60, opsWindow(s, lot).spanMin);
   const service = s.venture?.service;
   const primaryKind = listed.find((d) => OPS_FEAST_KINDS.has(d.k))?.k
@@ -1333,7 +1402,9 @@ function opsServeSlice(s, lot, until, layout, cap, kinds, flow, deferSettle = fa
   const coupon = OPS_COUPONS[ops.delivery.couponTier] || OPS_COUPONS[0];
   const adRem = Math.max(0, ops.delivery.adBudget - ops.delivery.adSpentToday);
   const adLift = adRem > 0 ? 1 + Math.min(0.65, ops.delivery.adBudget / 360) * (0.6 + ops.rating * 0.08) : 1;
-  const dlvBaseHr = (3.6 + (lot.area > 45 ? 1.4 : 0.6) + ops.regulars * 0.04) * mealPeak * weatherDlv * ratingMult * priceMult * coupon.lift * adLift * rivalMult * franchiseMult * (kol && !kol.isFake ? 1.25 : 1);
+  const deliveryMarket = opsMarketFit(s, lot, at, null, listed, true);
+  const reach = opsDeliveryReach(lot, at);
+  const dlvBaseHr = reach * deliveryMarket.competition * (3.6 + (lot.area > 45 ? 1.4 : 0.6) + ops.regulars * 0.04) * mealPeak * weatherDlv * ratingMult * priceMult * coupon.lift * adLift * rivalMult * franchiseMult * (kol && !kol.isFake ? 1.25 : 1);
   const dlvDemand = hasDelivery ? poisson((dlvBaseHr * step) / 60) : 0;
 
   // Seat capacity & turnover derived directly from category dining duration
@@ -1347,7 +1418,7 @@ function opsServeSlice(s, lot, until, layout, cap, kinds, flow, deferSettle = fa
   const tableSlots = totalSeats > 0 ? totalSeats / Math.max(1, groupDivisor) : 0;
   const maxDineSlice = tableSlots > 0 ? Math.max(Math.min(Math.ceil(tableSlots), 2), Math.round((tableSlots * seatTurnover * step) / 60)) : 0;
 
-  const rawWalk = passExpected * baseConvert + regularBoost;
+  const rawWalk = passInSlice * baseConvert + (hourTraffic > 0 ? regularBoost : 0);
   const dineShare = hasDine && totalSeats > 0
     ? (!hasTakeout ? 1 : primaryProfile.group === "feast" ? 0.88 : primaryProfile.group === "dinner" ? 0.78 : primaryProfile.group === "lounge" ? 0.72 : isDrink ? 0.42 : 0.65)
     : 0;
@@ -1548,7 +1619,7 @@ function opsFitRestock(quote, cap) {
   }
   return qty;
 }
-function opsRunAutoRestock(s, cap) {
+function opsRunAutoRestock(s, cap, nextStart = s.time) {
   const ops = s.ops;
   const cfg = ops?.autoRestock;
   if (!cfg?.enabled) return "";
@@ -1562,6 +1633,14 @@ function opsRunAutoRestock(s, cap) {
   if (quote.issue) {
     cfg.lastNote = "自动补货暂停：" + quote.issue;
     return cfg.lastNote;
+  }
+  // 短保料若下次开门前已达到报损线，避免刚买入就整批丢弃。
+  const cutoff = nextStart + Math.max(0, s.provisions.discardHours || 0) * 60;
+  const skipped = quote.rows.filter(row => quote.arrival + row.shelf * I4 <= cutoff);
+  if (skipped.length) {
+    for (const row of skipped) delete qty[row.name];
+    if (!G2(qty).length) return cfg.lastNote = "开门前将报损，请开门时手动补货";
+    quote = R4(s, order, cap);
   }
   const trimmed = quote.limits.length > 0;
   if (trimmed) {
@@ -1586,6 +1665,7 @@ function opsRunAutoRestock(s, cap) {
     : "已自动下单补货 " + K(quote.total) +
       (cfg.mode === "smart" ? "（按近日销量" : "（每款备 " + cfg.portions + " 份") +
       (trimmed ? "，仓库有限已少进）" : "）");
+  if (!err && skipped.length) cfg.lastNote += "，跳过 " + skipped.length + " 种短保料";
   return cfg.lastNote;
 }
 
@@ -1628,15 +1708,11 @@ function opsCloseDay(s, lot) {
   if (nextStart < closeAt || (nextStart === closeAt && nextWin.spanHours < 24)) nextStart += 1440;
   const nextDayAfterClose = Math.floor(nextStart / 1440);
 
-  // 2. Spoilage cleanup (expired batches)
-  let spoilage = 0;
-  for (const b of v5(s).batches) {
-    if (!b.removed && b.qty > 0 && b.expires <= s.time) {
-      spoilage = A3(spoilage + b.qty * (b.price || L8(b.item)));
-      b.qty = 0;
-      if (!(b.sealed > 0)) b.removed = true;
-    }
-  }
+  // 打烊至下次开门没有销售，先剔除这期间会失效的库存，再计算托管缺口。
+  const stock = v5(s);
+  pantryWriteOff(s, Math.max(0, stock.discardHours ?? 0), nextStart);
+  const spoilage = stock.pendingLoss || 0;
+  stock.pendingLoss = 0;
 
   // 3. Living + debt interest + relief installment for crossing day (skip days already charged by y2)
   const prevLivingDay = ops.billing.lastLivingDay ?? Math.floor((ops.dayOpenAt || closeAt) / 1440);
@@ -1817,7 +1893,7 @@ function opsCloseDay(s, lot) {
   ops.day++;
   ops.phase = "prep";
   const beforeRestock = s.cash;
-  record.autoRestockNote = opsRunAutoRestock(s, cap);
+  record.autoRestockNote = opsRunAutoRestock(s, cap, nextStart);
   record.restockPaid = A3(beforeRestock - s.cash);
   record.cashEnd = Math.round(s.cash);
   // 开门余额还涵盖日间手动采购、达人合作、赊账还款等操作。旧档没有该字段，沿用差额。
@@ -1826,6 +1902,7 @@ function opsCloseDay(s, lot) {
     : record.cashEnd - Math.round(t.openingCash);
   ops.cumNetCash = Math.round(ops.cumNetCash + record.cashDelta);
   s.time = Math.max(s.time, nextStart);
+  pantryWriteOff(s);
   opsFinishKolCheck(s);
   if (typeof tickTransferBuyers === "function") tickTransferBuyers(s, lot);
   ops.today = opsFreshToday(ops.day);

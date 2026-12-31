@@ -146,6 +146,7 @@ function dn(t, n = !1, e, o = 570) {
   function M(z) {
     let Z = y.distances(z),
       V = { home: 0, office: 0, retail: 0 },
+      deliveryPop = { home: 0, office: 0 },
       _ = new Map(),
       J = new Map(),
       C = new Map(),
@@ -154,7 +155,13 @@ function dn(t, n = !1, e, o = 570) {
       B = 0,
       L = [];
     for (let a1 = 0; a1 < b.length; a1++) {
-      if (Z[a1] >= 400 || !b[a1].pop) continue;
+      // 外卖看路网 1.5 公里内的实际入住人口，独立于步行商圈。
+      const unit = b[a1];
+      if (Z[a1] < 1500 && unit.pop) {
+        const type = unit.use === "village" ? "home" : unit.use === "work" ? "office" : unit.use;
+        if (type === "home" || type === "office") deliveryPop[type] += unit.pop * (1 - Z[a1] / 1500);
+      }
+      if (Z[a1] >= 400 || !unit.pop) continue;
       let h1 = b[a1],
         m1 = h1.place,
         M1 = h1.use === "village" ? "home" : h1.use === "work" ? "office" : h1.use,
@@ -182,6 +189,7 @@ function dn(t, n = !1, e, o = 570) {
       sources: G,
       nearby: $,
       extra: V,
+      deliveryPop,
       feeders: Q,
       homes: e1,
       occ: o1,
@@ -499,6 +507,14 @@ function mn(t, n, e) {
     decor: (n.networkId * 13 + (t % 3) * 41 + n.area) % 5,
   };
 }
+// 消费抽样和营业分流共用同一客单价。
+function marketCoverPrice(strip, shop, profile, category) {
+  if (shop.mall) return mallCoverPrice(shop);
+  return X1(
+    ([17, 9, 24][category] || 22) * (1 + Math.min(0.26, shop.area / 680)) *
+    (strip.zone === "high" ? 1.1 : 1) * (profile.promo ? 0.86 : 1) * (profile.chain ? 1.12 : 1),
+  );
+}
 function q3(t, n, e, o = -1) {
   let i = t.city,
     s = t.catchment(n.networkId),
@@ -514,14 +530,16 @@ function q3(t, n, e, o = -1) {
       if (g === n || g.vacant || g.preparing || m > 260) continue;
       let b = C5(g.name),
         y = s4(p.seed, g);
-      (b >= 0 &&
-        c.push({ kind: b, d: m, id: g.networkId, quality: y.quality, age: y.age, name: g.name }),
-        !(m > 100) &&
-          ((f += Math.sqrt(g.area) * 2.5 * (1 - m / 100)),
-          g.name === n.name && h++,
-          hn.forEach((x, v) => {
-            x.test(g.name) && a[v]++;
-          })));
+      if (b >= 0) {
+        const { open, close } = e2(p.seed, g.networkId, g.area, p.mapId);
+        c.push({ kind: b, d: m, id: g.networkId, quality: y.quality, age: y.age, name: g.name,
+          open, close, price: marketCoverPrice(p, g, y, D1[b][1]) });
+      }
+      if (m <= 100) {
+        f += Math.sqrt(g.area) * 2.5 * (1 - m / 100);
+        if (g.name === n.name) h++;
+        hn.forEach((x, v) => { if (x.test(g.name)) a[v]++; });
+      }
     }
   let d =
       t.sid === 0
@@ -2292,6 +2310,7 @@ function it(t, n) {
     let d = w3(t.local, n);
     return {
       school: d.school,
+      groups: d.g,
       access: 1,
       home: d.home,
       market: d.shopping,
@@ -2559,6 +2578,7 @@ function y2(t, n, e) {
   if (!Number.isFinite(i) || n < 0 || t.cash < i) return !1;
   let prevDay = Math.floor(t.time / 1440);
   t.time += n;
+  if (t.provisions) pantryWriteOff(t);
   let nextDay = Math.floor(t.time / 1440);
   if (t.ops?.active && t.ops.billing && nextDay > prevDay)
     t.ops.billing.lastLivingDay = Math.max(t.ops.billing.lastLivingDay ?? prevDay, nextDay);
