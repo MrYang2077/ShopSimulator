@@ -188,6 +188,218 @@ function opsQueueLoss(today, reason) {
   today.queueLost++;
   if (reason) today[reason] = (today[reason] || 0) + 1;
 }
+const OPS_FEAST_KINDS = new Set([35, 38, 47]);
+const OPS_DINNER_KINDS = new Set([23, 44, 50, 53]);
+const OPS_CASUAL_KINDS = new Set([2, 5, 8, 11, 15, 17, 20, 26, 29, 32, 41, 46, 48, 51]);
+
+function opsDiningProfile(kind, service) {
+  if (service === "banquet") {
+    return {
+      group: "banquet", style: "banquet", dineRange: [85, 115],
+      partyWeights: [[6, 1]], avgParty: 6, qrRate: 0, noShare: true,
+    };
+  }
+  if (service === "buffet") {
+    return {
+      group: "buffet", style: "buffet", dineRange: [75, 110],
+      partyWeights: [[1, 0.05], [2, 0.35], [3, 0.25], [4, 0.35]], avgParty: 2.9, qrRate: 0, noShare: true,
+    };
+  }
+  if (OPS_FEAST_KINDS.has(kind)) {
+    return {
+      group: "feast",
+      style: kind === 47 ? "hotpot" : kind === 35 ? "bbq" : "stew",
+      dineRange: [75, 120],
+      partyWeights: [[1, 0.06], [2, 0.34], [3, 0.24], [4, 0.28], [5, 0.05], [6, 0.03]],
+      avgParty: 3.01,
+      qrRate: 0.85,
+      noShare: true,
+    };
+  }
+  if (OPS_DINNER_KINDS.has(kind)) {
+    return {
+      group: "dinner",
+      style: kind === 23 ? "stirfry" : kind === 44 ? "skewer" : kind === 50 ? "fish" : "pizza",
+      dineRange: [45, 75],
+      partyWeights: [[1, 0.14], [2, 0.38], [3, 0.24], [4, 0.20], [5, 0.04]],
+      avgParty: 2.62,
+      qrRate: 0.80,
+      noShare: false,
+    };
+  }
+  if (OPS_CASUAL_KINDS.has(kind)) {
+    return {
+      group: "casual", style: "casual", dineRange: [25, 42],
+      partyWeights: [[1, 0.45], [2, 0.36], [3, 0.12], [4, 0.07]],
+      avgParty: 1.81, qrRate: 0.62, noShare: false,
+    };
+  }
+  if (isBarKind(kind)) {
+    return {
+      group: "drink", style: "drink", dineRange: kind === 3 ? [18, 32] : [7, 13],
+      partyWeights: kind === 3
+        ? [[1, 0.46], [2, 0.40], [3, 0.10], [4, 0.04]]
+        : [[1, 0.62], [2, 0.30], [3, 0.06], [4, 0.02]],
+      avgParty: kind === 3 ? 1.72 : 1.48,
+      qrRate: kind === 3 ? 0.50 : 0.08,
+      noShare: false,
+    };
+  }
+  return {
+    group: "quick", style: "quick", dineRange: [10, 20],
+    partyWeights: [[1, 0.62], [2, 0.28], [3, 0.07], [4, 0.03]],
+    avgParty: 1.51, qrRate: 0.10, noShare: false,
+  };
+}
+
+function opsDineDuration(kind, service, partySize = 1, rand) {
+  const p = opsDiningProfile(kind, service);
+  const [lo, hi] = p.dineRange;
+  const r = typeof rand === "function" ? rand() : 0.3;
+  const extra = partySize > 2 ? (partySize - 2) * (p.group === "feast" ? 7 : p.group === "dinner" ? 5 : 3) : 0;
+  return Math.round(Math.min(hi + 15, lo + (hi - lo) * r + extra));
+}
+
+function opsTableCapacities(layout, flow, service) {
+  const seats = diningSeats(service, layout, flow);
+  const byTable = new Map();
+  for (const st of seats) {
+    const key = st.table ? Math.round(st.table[0] * 10) + "," + Math.round(st.table[1] * 10) : "p:" + st.index;
+    byTable.set(key, (byTable.get(key) || 0) + 1);
+  }
+  const sizes = Array.from(byTable.values());
+  return {
+    totalSeats: seats.length,
+    tableCount: sizes.length,
+    maxTable: sizes.length ? Math.max(...sizes) : 0,
+  };
+}
+
+function opsPickPartySize(profile, rand, maxTable = 0) {
+  if (profile.group === "banquet") return 6;
+  const roll = rand();
+  let acc = 0, picked = 1;
+  for (const [sz, w] of profile.partyWeights) {
+    acc += w;
+    if (roll <= acc) { picked = sz; break; }
+  }
+  if (maxTable > 0 && picked > maxTable) {
+    // 饮品、早餐、简餐若店内只有双人/单人座，优先按现有桌型适配，不无故制造大桌流失；
+    // 火锅/烤肉/炒菜/自助等聚餐品类仍保留 3-4 人客群，体现大桌/卡座布局价值。
+    if (profile.group === "drink" || profile.group === "quick" || profile.group === "casual") {
+      return maxTable;
+    }
+    if (maxTable <= 2 && picked > 4) return 4;
+  }
+  return picked;
+}
+
+function opsOrderMode(profile, ch, hasTakeout, places, presale, rand) {
+  if (ch === 2) return "delivery";
+  if (ch === 1) return "takeout";
+  if (presale) return "presale";
+  if (profile.group === "banquet" || profile.group === "buffet" || !places) return "counter";
+  // 堂食为主的店（纯堂食或正餐大座位店）桌边扫码点单比例更高；保留部分现金/传统顾客继续前台排队
+  const dineHeavyBoost = !hasTakeout ? 0.35 : (profile.group !== "drink" && profile.group !== "quick" && places >= 8 ? 0.06 : 0);
+  const qrProb = Math.min(0.92, profile.qrRate + dineHeavyBoost);
+  return rand() < qrProb ? "qr" : "counter";
+}
+
+function opsBuildOrderItems(profile, ch, partySize, eligible, firstDayDiscount, rand) {
+  const pickDistinct = (pool, count) => {
+    const out = [];
+    const avail = pool.slice();
+    for (let i = 0; i < count; i++) {
+      if (!avail.length) avail.push(...pool);
+      const idx = Math.floor(rand() * avail.length);
+      const chosen = avail.splice(idx, 1)[0];
+      const existing = out.find((x) => x.dishK === chosen.k && x.dishSlot === chosen.slot);
+      if (existing) existing.qty++;
+      else out.push({
+        dishK: chosen.k,
+        dishSlot: chosen.slot,
+        qty: 1,
+        unitPrice: A3(chosen.prices[ch] * firstDayDiscount),
+        name: B0(chosen),
+      });
+    }
+    return out;
+  };
+  const addons = [];
+  let items = [];
+  if (profile.group === "banquet") {
+    items = pickDistinct(eligible, 1);
+  } else if (profile.group === "buffet") {
+    items = pickDistinct(eligible, Math.max(1, partySize));
+  } else if (ch === 0) {
+    const style = profile.style;
+    if (style === "hotpot") {
+      const pots = eligible.filter((d) => d.k === 47);
+      const sides = eligible.filter((d) => d.k !== 47);
+      items = pickDistinct(pots.length ? pots : eligible, 1);
+      // 火锅多人同桌加涮菜/配饮，并按人头点小料
+      const extraCnt = partySize >= 5 ? 2 : partySize >= 3 ? 1 : sides.length && rand() < 0.55 ? 1 : 0;
+      if (extraCnt > 0) {
+        const extraPool = sides.length ? sides : eligible;
+        for (const ex of pickDistinct(extraPool, extraCnt)) {
+          const hit = items.find((x) => x.dishK === ex.dishK && x.dishSlot === ex.dishSlot);
+          if (hit) hit.qty += ex.qty;
+          else items.push(ex);
+        }
+      }
+      addons.push({ name: "秘制小料", qty: partySize, unitPrice: 6, unitCost: 1.5 });
+    } else if (style === "bbq") {
+      const cnt = partySize === 1 ? 1 : Math.min(5, Math.max(2, Math.ceil(partySize * 0.9)));
+      items = pickDistinct(eligible, cnt);
+      addons.push({ name: "烤肉蘸料", qty: partySize, unitPrice: 5, unitCost: 1.2 });
+    } else if (style === "stirfry") {
+      // 炒菜馆常点多道菜配米饭（1人2菜，2人2-3菜，3人3-4菜，4人4-5菜）
+      const cnt = partySize === 1 ? 2 : Math.min(6, partySize + (rand() < 0.65 ? 1 : 0));
+      items = pickDistinct(eligible, cnt);
+      addons.push({ name: "米饭", qty: partySize, unitPrice: 2, unitCost: 0.45 });
+    } else if (style === "skewer") {
+      const cnt = Math.min(8, Math.max(2, partySize * 2 - (partySize > 2 && rand() < 0.5 ? 1 : 0)));
+      items = pickDistinct(eligible, cnt);
+      if (partySize >= 2) addons.push({ name: "烧烤蘸料", qty: partySize, unitPrice: 3, unitCost: 0.8 });
+    } else if (style === "stew" || style === "fish") {
+      const extra = partySize >= 4 ? 2 : 1;
+      items = pickDistinct(eligible, extra);
+      addons.push({ name: style === "stew" ? "贴饼主食" : "米饭", qty: partySize, unitPrice: 3, unitCost: 0.7 });
+    } else if (style === "pizza") {
+      const sides = eligible.filter((d) => d.k !== 53);
+      const pizzas = eligible.filter((d) => d.k === 53);
+      items = pickDistinct(pizzas.length ? pizzas : eligible, partySize >= 3 ? 2 : 1);
+      if (sides.length && (partySize >= 2 || rand() < 0.45)) {
+        for (const ex of pickDistinct(sides, Math.min(2, partySize))) items.push(ex);
+      }
+    } else {
+      // 简餐、早餐、饮品：每位同行各点 1 份，优先选不同款
+      items = pickDistinct(eligible, Math.max(1, partySize));
+    }
+  } else {
+    // 外带/外卖：炒菜/烧烤常点 2 份，火锅带小料，其余维持 1 份
+    if (profile.style === "stirfry" || profile.style === "skewer") {
+      items = pickDistinct(eligible, rand() < 0.7 ? 2 : 1);
+      if (profile.style === "stirfry") addons.push({ name: "米饭", qty: 1, unitPrice: 2, unitCost: 0.45 });
+    } else if (profile.style === "hotpot") {
+      items = pickDistinct(eligible, 1);
+      addons.push({ name: "秘制小料", qty: 2, unitPrice: 6, unitCost: 1.5 });
+    } else {
+      items = pickDistinct(eligible, 1);
+    }
+  }
+  const totalDishCount = items.reduce((s, it) => s + it.qty, 0);
+  const itemsPrice = A3(items.reduce((s, it) => s + it.unitPrice * it.qty, 0));
+  const addonPrice = A3(addons.reduce((s, ad) => s + ad.unitPrice * ad.qty, 0));
+  return {
+    items,
+    addons,
+    totalDishCount,
+    unitPrice: A3(itemsPrice + addonPrice),
+    addonPrice,
+  };
+}
+
 function opsFreshToday(day) {
   return {
     day,
@@ -195,6 +407,13 @@ function opsFreshToday(day) {
     dineOrders: 0,
     takeoutOrders: 0,
     deliveryOrders: 0,
+    dineDiners: 0,
+    dishesServed: 0,
+    qrOrders: 0,
+    counterDineOrders: 0,
+    addonRev: 0,
+    dineMinSum: 0,
+    dineMinCount: 0,
     dineRev: 0,
     takeoutRev: 0,
     deliveryGross: 0,
@@ -551,61 +770,125 @@ function opsSettleTicket(s, lot, ticket, cap) {
     today = ops?.today;
   if (!ops || !today || !ticket) return null;
   const ch = ticket.ch;
-  const dish =
-    T4(s).find((d) => d.k === ticket.dishK && d.slot === ticket.dishSlot) ||
-    T4(s).find((d) => d.live && !d.soldOut && d.channels[ch]);
-  if (!dish) {
+  const allMenu = T4(s);
+  const firstDayDiscount = s.team?.promos?.includes(2) && ops.day === 1 ? 0.8 : 1;
+  const rawItems = ticket.items?.length
+    ? ticket.items
+    : [{ dishK: ticket.dishK, dishSlot: ticket.dishSlot, qty: 1, unitPrice: ticket.unitPrice }];
+  const findDish = (it) =>
+    allMenu.find((d) => d.k === it.dishK && d.slot === it.dishSlot) ||
+    allMenu.find((d) => d.live && !d.soldOut && d.channels[ch]);
+  const primaryDish = findDish(rawItems[0]);
+  if (!primaryDish) {
     today.stockLost++;
     return { ok: false, type: "lost", mood: "stock", text: "😢 暂无供应" };
   }
-  const consumed = opsConsumeDish(s, dish, ch !== 0, cap);
-  if (!consumed) {
-    today.stockLost++;
-    today.stockKey = D8(dish.k, dish.slot);
-    today.lastAlert = B0(dish) + " 原料不足已临时断货";
-    return { ok: false, type: "lost", mood: "stock", text: "😢 " + B0(dish) + "售罄", dish: B0(dish) };
+  let totalCogs = 0,
+    usedSoon = false,
+    gradeSum = 0,
+    gradeCnt = 0,
+    servedCount = 0,
+    servedItemsPrice = 0,
+    servedRefPrice = 0;
+  let dish = primaryDish;
+  for (let i = 0; i < rawItems.length; i++) {
+    const it = rawItems[i];
+    const target = i === 0 ? primaryDish : findDish(it);
+    if (!target) continue;
+    const qty = Math.max(1, it.qty || 1);
+    const eachPrice = it.unitPrice ?? A3(target.prices[ch] * firstDayDiscount);
+    const eachRef = diningPrice(target);
+    for (let q = 0; q < qty; q++) {
+      const c = opsConsumeDish(s, target, ch !== 0, cap);
+      if (!c) {
+        if (servedCount === 0) {
+          today.stockLost++;
+          today.stockKey = D8(target.k, target.slot);
+          today.lastAlert = B0(target) + " 原料不足已临时断货";
+          return { ok: false, type: "lost", mood: "stock", text: "😢 " + B0(target) + "售罄", dish: B0(target) };
+        }
+        break;
+      }
+      const dKey = D8(target.k, target.slot);
+      if (today.stockKey === dKey) today.lastAlert = today.stockKey = "";
+      today.dishSold[dKey] = (today.dishSold[dKey] || 0) + 1;
+      totalCogs = A3(totalCogs + c.cogs);
+      if (c.usedSoon) usedSoon = true;
+      gradeSum += c.avgGrade;
+      gradeCnt++;
+      servedCount++;
+      servedItemsPrice = A3(servedItemsPrice + eachPrice);
+      servedRefPrice = A3(servedRefPrice + eachRef);
+    }
   }
-  if (today.stockKey === D8(dish.k, dish.slot)) today.lastAlert = today.stockKey = "";
+  const consumed = { cogs: totalCogs, usedSoon, avgGrade: gradeCnt ? gradeSum / gradeCnt : 1 };
+
+  // 配套小料、蘸料、米饭/贴饼等附加项
+  let addonRev = 0,
+    addonCogs = 0,
+    hasSeasoning = false;
+  if (ticket.addons?.length) {
+    for (const ad of ticket.addons) {
+      const q = Math.max(1, ad.qty || 1);
+      addonRev = A3(addonRev + (ad.unitPrice || 0) * q);
+      addonCogs = A3(addonCogs + (ad.unitCost || 0) * q);
+      if (/小料|蘸料/.test(ad.name || "")) hasSeasoning = true;
+    }
+  }
+  today.cogs = A3(today.cogs + consumed.cogs + addonCogs);
+  today.dishesServed = (today.dishesServed || 0) + servedCount;
+  if (addonRev > 0) today.addonRev = A3((today.addonRev || 0) + addonRev);
 
   let rng = Math.abs(ticket.seed || 1) % 2147483647 || 137;
   const rand = () => {
     rng = (rng * 16807) % 2147483647;
     return (rng % 10000) / 10000;
   };
-  const key = D8(dish.k, dish.slot);
-  today.dishSold[key] = (today.dishSold[key] || 0) + 1;
-  today.cogs = A3(today.cogs + consumed.cogs);
 
-  const firstDayDiscount = s.team?.promos?.includes(2) && ops.day === 1 ? 0.8 : 1;
-  const unitPrice = ticket.unitPrice ?? A3(dish.prices[ch] * firstDayDiscount);
+  const orderTotal = ticket.items?.length
+    ? A3(servedItemsPrice + addonRev)
+    : (ticket.unitPrice ?? servedItemsPrice);
   let redeemed = false;
-  if (ch !== 2 && ops.presaleRemaining > 0 && ops.day <= 7 && rand() < 0.22) {
+  let redeemOffset = 0;
+  const wantsPresale = ticket.presale != null ? !!ticket.presale : rand() < 0.22;
+  if (ch !== 2 && ops.presaleRemaining > 0 && ops.day <= 7 && wantsPresale) {
     ops.presaleRemaining--;
     today.presaleRedeemed++;
     redeemed = true;
+    // 预售券抵扣 1 份主餐；若本桌另加多道菜或小料则差额照常收款
+    redeemOffset = ticket.items?.length ? Math.min(orderTotal, rawItems[0].unitPrice ?? A3(dish.prices[ch] * firstDayDiscount)) : orderTotal;
   }
+  const payableTotal = Math.max(0, A3(orderTotal - redeemOffset));
 
   let netIn = 0;
   const coupon = OPS_COUPONS[ops.delivery.couponTier] || OPS_COUPONS[0];
   if (ch === 0) {
     today.dineOrders++;
-    if (!redeemed) {
-      today.dineRev = A3(today.dineRev + unitPrice);
-      netIn = unitPrice;
+    const diners = Math.max(1, ticket.partySize || (s.venture?.service === "banquet" ? 6 : 1));
+    today.dineDiners = (today.dineDiners || 0) + diners;
+    if (ticket.orderMode === "qr") today.qrOrders = (today.qrOrders || 0) + 1;
+    else today.counterDineOrders = (today.counterDineOrders || 0) + 1;
+    if (ticket.dineMin > 0) {
+      today.dineMinSum = (today.dineMinSum || 0) + ticket.dineMin;
+      today.dineMinCount = (today.dineMinCount || 0) + 1;
+    }
+    if (payableTotal > 0) {
+      today.dineRev = A3(today.dineRev + payableTotal);
+      netIn = payableTotal;
     }
   } else if (ch === 1) {
     today.takeoutOrders++;
-    if (!redeemed) {
-      today.takeoutRev = A3(today.takeoutRev + unitPrice);
-      netIn = unitPrice;
+    if (payableTotal > 0) {
+      today.takeoutRev = A3(today.takeoutRev + payableTotal);
+      netIn = payableTotal;
     }
   } else {
     today.deliveryOrders++;
-    today.deliveryGross = A3(today.deliveryGross + unitPrice);
-    const sub = coupon.off > 0 && unitPrice >= coupon.threshold ? A3(coupon.off * coupon.share) : 0;
-    const effPaid = Math.max(0, unitPrice - (coupon.off > 0 && unitPrice >= coupon.threshold ? coupon.off : 0));
+    today.deliveryGross = A3(today.deliveryGross + orderTotal);
+    const sub = coupon.off > 0 && orderTotal >= coupon.threshold ? A3(coupon.off * coupon.share) : 0;
+    const effPaid = Math.max(0, orderTotal - (coupon.off > 0 && orderTotal >= coupon.threshold ? coupon.off : 0));
     const comm = A3(Math.max(effPaid * ops.delivery.commission, 1.5));
-    const dlvNet = Math.max(0, A3(unitPrice - sub - comm));
+    const dlvNet = Math.max(0, A3(orderTotal - sub - comm));
     today.couponSub = A3(today.couponSub + sub);
     today.platformFee = A3(today.platformFee + comm);
     today.deliveryNet = A3(today.deliveryNet + dlvNet);
@@ -624,8 +907,8 @@ function opsSettleTicket(s, lot, ticket, cap) {
   }
 
   const kol = ops.kol.active;
-  if (kol && !kol.isFake && kol.cut > 0 && !redeemed) {
-    today.kolCut = A3(today.kolCut + unitPrice * kol.cut * 0.4);
+  if (kol && !kol.isFake && kol.cut > 0 && payableTotal > 0) {
+    today.kolCut = A3(today.kolCut + payableTotal * kol.cut * 0.4);
     kol.orders = (kol.orders || 0) + 1;
   }
 
@@ -636,7 +919,8 @@ function opsSettleTicket(s, lot, ticket, cap) {
   const frontMask = ticket.frontMask ?? 3;
   const slow = patience && patience.minutes >= Math.max(patience.warn * 1.5, patience.typical * 0.85);
   const speedScore = slow ? 1.5 : waitRatio > 1.25 ? 2.4 : waitRatio > 0.95 ? 3.6 : 4.8;
-  const refP = diningPrice(dish);
+  const unitPrice = ticket.items?.length ? A3(servedItemsPrice / Math.max(1, servedCount)) : orderTotal;
+  const refP = ticket.items?.length ? A3(servedRefPrice / Math.max(1, servedCount)) : diningPrice(dish);
   const pRatio = unitPrice / Math.max(1, refP);
   const valueScore = pRatio > 1.35 ? 2.5 : pRatio > 1.15 ? 3.7 : pRatio < 0.92 ? 4.9 : 4.5;
   const qualityScore = consumed.usedSoon ? 2.3 : consumed.avgGrade >= 1.5 ? 4.9 : consumed.avgGrade < 0.5 ? 3.5 : 4.4;
@@ -731,8 +1015,12 @@ function opsSettleTicket(s, lot, ticket, cap) {
               "打包很快不用久等，" + dn + "味道很正，路过还会买。",
             ])
           : pick([
-              "店里挺温馨干净，" + dn + "新鲜顺口，已经成固定回头客！",
-              "店里招呼热情，" + dn + "现做香喷喷，坐着很舒服。",
+              ticket.orderMode === "qr"
+                ? "入座扫码点单很方便，" + dn + (hasSeasoning ? "配秘制小料" : "") + "上桌热乎，体验很赞！"
+                : "店里挺温馨干净，" + dn + "新鲜顺口，已经成固定回头客！",
+              servedCount >= 3
+                ? "和朋友一起点了 " + servedCount + " 道菜，分量实在味道稳，聚餐很舒服。"
+                : "店里招呼热情，" + dn + "现做香喷喷，坐着很舒服。",
               "街坊推荐来的，" + dn + "真材实料性价比高，值得常来！",
             ]);
     } else {
@@ -757,6 +1045,24 @@ function opsSettleTicket(s, lot, ticket, cap) {
     });
   }
 
+  let floatText;
+  if (redeemed && netIn <= 0) floatText = "🎫 核销";
+  else if (redeemed) floatText = "🎫 核销 +¥" + Math.round(netIn);
+  else if (ch === 2) floatText = "🛵 +¥" + Math.round(netIn);
+  else if (ticket.orderMode === "qr") {
+    floatText = hasSeasoning
+      ? "📱 " + (servedCount > 1 ? servedCount + "菜" : "锅底") + "+小料 +¥" + Math.round(netIn)
+      : servedCount >= 2
+        ? "📱 扫码 " + servedCount + "菜 +¥" + Math.round(netIn)
+        : "📱 扫码 +¥" + Math.round(netIn);
+  } else {
+    floatText = hasSeasoning
+      ? "🍲 " + (servedCount > 1 ? servedCount + "菜" : "锅底") + "+小料 +¥" + Math.round(netIn)
+      : servedCount >= 2
+        ? servedCount + "菜 +¥" + Math.round(netIn)
+        : "+¥" + Math.round(netIn);
+  }
+
   return {
     ok: true,
     type: ch === 2 ? "rider" : "customer",
@@ -764,8 +1070,10 @@ function opsSettleTicket(s, lot, ticket, cap) {
     recipeKind: dish.k,
     amount: netIn,
     redeemed,
+    servedCount,
+    hasSeasoning,
     mood: orderStar >= 4.2 ? "happy" : orderStar < 3.3 ? "bad" : "ok",
-    text: redeemed ? "🎫 核销" : (ch === 2 ? "🛵 +¥" : "+¥") + Math.round(netIn),
+    text: floatText,
     dish: B0(dish),
   };
 }
@@ -810,6 +1118,10 @@ function opsFastTicket(s, lot, ticket, cap, arrival, serviceMinutes, seats) {
   if (ticket.ch === 2) {
     if (wait > 25) { opsQueueLoss(today); return; }
     ticket.waitRatio = wait / 12;
+  } else if (ticket.orderMode === "qr") {
+    // 桌边扫码点单不挤前台收银队，直接入座等待后厨出餐
+    if (wait > 35) { opsQueueLoss(today, "abandonLost"); return; }
+    ticket.waitRatio = Math.min(2, wait / Math.max(8, serviceMinutes * 4));
   } else {
     const q = ticket.patience || opsPatience(s, ticket);
     const ahead = Math.floor(wait / serviceMinutes);
@@ -821,7 +1133,11 @@ function opsFastTicket(s, lot, ticket, cap, arrival, serviceMinutes, seats) {
     }
   }
   const res = opsSettleTicket(s, lot, ticket, cap);
-  if (res?.ok) today.fastFreeAt = start + serviceMinutes;
+  if (res?.ok) {
+    const dishFactor = ticket.items?.length ? 1 + Math.min(0.6, (ticket.items.length - 1) * 0.14) : 1;
+    const modeFactor = ticket.orderMode === "qr" ? 0.72 : 1;
+    today.fastFreeAt = start + serviceMinutes * modeFactor * dishFactor;
+  }
   return res;
 }
 
@@ -934,7 +1250,7 @@ function opsServeSlice(s, lot, until, layout, cap, kinds, flow, deferSettle = fa
   const frontMask = workers.reduce((m, w) => m | frontDuties(s, w), 0);
   const serviceMinutes = deferSettle ? 0 : opsServiceMinutes(s, workers, listed.map(d => d.k));
 
-  // 4. Demand by channel
+  // 4. Demand by channel (with realistic party sizes & dining turnover)
   const isDrink = counterOnly(kinds);
   const curHr = Math.floor(n2(curTime, 1440) / 60);
   const mealPeak = isDrink
@@ -944,9 +1260,13 @@ function opsServeSlice(s, lot, until, layout, cap, kinds, flow, deferSettle = fa
       : 0.62;
   const baseConvert = (isDrink ? 0.058 : 0.052) * mealPeak * appealMult * ratingMult * priceMult * rivalMult * franchiseMult * promoMult * kolMult;
   const regularBoost = (ops.regulars * 0.14 * mealPeak * step) / Math.max(60, opsWindow(s, lot).spanMin);
-  const service=s.venture?.service;
-  const partySize=service==="banquet"?6:1;
-  const walkDemand = poisson((passExpected * baseConvert + regularBoost)/partySize);
+  const service = s.venture?.service;
+  const primaryKind = listed.find((d) => OPS_FEAST_KINDS.has(d.k))?.k
+    ?? listed.find((d) => OPS_DINNER_KINDS.has(d.k))?.k
+    ?? kinds[0];
+  const primaryProfile = opsDiningProfile(primaryKind, service);
+  const tableCaps = opsTableCapacities(layout, flow, service);
+  const totalSeats = tableCaps.totalSeats;
 
   const hasDine = listed.some((d) => d.channels[0]);
   const hasTakeout = listed.some((d) => d.channels[1]);
@@ -958,18 +1278,23 @@ function opsServeSlice(s, lot, until, layout, cap, kinds, flow, deferSettle = fa
   const dlvBaseHr = (3.6 + (lot.area > 45 ? 1.4 : 0.6) + ops.regulars * 0.04) * mealPeak * weatherDlv * ratingMult * priceMult * coupon.lift * adLift * rivalMult * franchiseMult * (kol && !kol.isFake ? 1.25 : 1);
   const dlvDemand = hasDelivery ? poisson((dlvBaseHr * step) / 60) : 0;
 
-  // Seat capacity for dine-in during slice
-  const seatTurnover = service==="banquet" ? 0.55 : service==="buffet" ? 0.85 : isDrink ? 2.6 : 1.7;
-  const places=service?diningSeats(service,layout,flow).length/partySize:flow.seats;
-  const maxDineSlice = places > 0 ? Math.max(Math.min(places, 2), Math.round((places * seatTurnover * step) / 60)) : 0;
+  // Seat capacity & turnover derived directly from category dining duration
+  const avgDineMin = (primaryProfile.dineRange[0] + primaryProfile.dineRange[1]) / 2;
+  const seatTurnover = 60 / Math.max(12, avgDineMin);
+  const groupDivisor = service === "banquet"
+    ? 6
+    : (primaryProfile.group === "drink" || primaryProfile.group === "quick" || primaryProfile.group === "casual") && tableCaps.maxTable > 0
+      ? Math.min(primaryProfile.avgParty, tableCaps.maxTable)
+      : primaryProfile.avgParty;
+  const tableSlots = totalSeats > 0 ? totalSeats / Math.max(1, groupDivisor) : 0;
+  const maxDineSlice = tableSlots > 0 ? Math.max(Math.min(Math.ceil(tableSlots), 2), Math.round((tableSlots * seatTurnover * step) / 60)) : 0;
 
-  // 实时步进常常只有一单，不能每次把茶饮堂食的 0.42 单舍成零。
-  let dineWant = 0;
-  if (hasDine && places) {
-    for (let k = 0; k < walkDemand; k++)
-      if (!hasTakeout || rand() < (isDrink ? 0.42 : 0.65)) dineWant++;
-  }
-  let takeWant = hasTakeout ? walkDemand - dineWant : 0;
+  const rawWalk = passExpected * baseConvert + regularBoost;
+  const dineShare = hasDine && totalSeats > 0
+    ? (!hasTakeout ? 1 : primaryProfile.group === "feast" ? 0.88 : primaryProfile.group === "dinner" ? 0.78 : isDrink ? 0.42 : 0.65)
+    : 0;
+  let dineWant = dineShare > 0 ? poisson((rawWalk * dineShare) / Math.max(1, groupDivisor)) : 0;
+  let takeWant = hasTakeout ? poisson(rawWalk * (1 - dineShare)) : 0;
   if (!hasTakeout && !hasDine) {
     dineWant = 0;
     takeWant = 0;
@@ -1015,8 +1340,15 @@ function opsServeSlice(s, lot, until, layout, cap, kinds, flow, deferSettle = fa
   const pendingList = today.pendingTickets || (today.pendingTickets = []);
   const pendingByDish = {};
   for (const tk of pendingList) {
-    const pk = D8(tk.dishK, tk.dishSlot);
-    pendingByDish[pk] = (pendingByDish[pk] || 0) + 1;
+    if (tk.items?.length) {
+      for (const it of tk.items) {
+        const pk = D8(it.dishK, it.dishSlot);
+        pendingByDish[pk] = (pendingByDish[pk] || 0) + (it.qty || 1);
+      }
+    } else {
+      const pk = D8(tk.dishK, tk.dishSlot);
+      pendingByDish[pk] = (pendingByDish[pk] || 0) + 1;
+    }
   }
 
   for (let idx = 0; idx < totalWant; idx++) {
@@ -1032,14 +1364,26 @@ function opsServeSlice(s, lot, until, layout, cap, kinds, flow, deferSettle = fa
       today.stockLost++;
       continue;
     }
-    const dish = eligible[Math.floor(rand() * eligible.length)];
-    const key = D8(dish.k, dish.slot);
+    const baseDish = eligible[Math.floor(rand() * eligible.length)];
+    const profile = opsDiningProfile(primaryKind, service);
+    const partySize = ch === 0 ? opsPickPartySize(profile, rand, tableCaps.maxTable) : 1;
+    const isPresale = ch !== 2 && ops.presaleRemaining > 0 && ops.day <= 7 && rand() < 0.22;
+    const orderMode = opsOrderMode(profile, ch, hasTakeout, totalSeats, isPresale, rand);
+    const basket = opsBuildOrderItems(profile, ch, partySize, eligible, firstDayDiscount, rand);
+    const leadItem = basket.items[0] || { dishK: baseDish.k, dishSlot: baseDish.slot, qty: 1, unitPrice: A3(baseDish.prices[ch] * firstDayDiscount), name: B0(baseDish) };
+    const dineMin = ch === 0 ? opsDineDuration(leadItem.dishK, service, partySize, rand) : 0;
     const ticket = {
       id: (today.nextTicketId = (today.nextTicketId || 0) + 1),
       ch,
-      dishK: dish.k,
-      dishSlot: dish.slot,
-      unitPrice: A3(dish.prices[ch] * firstDayDiscount),
+      dishK: leadItem.dishK,
+      dishSlot: leadItem.dishSlot,
+      unitPrice: basket.unitPrice,
+      items: basket.items,
+      addons: basket.addons,
+      partySize,
+      orderMode,
+      presale: isPresale,
+      dineMin,
       waitRatio: ch === 2 ? Math.min(2, (today.queueNow || 0) / Math.max(2, workers.length * 2)) : 0,
       appeal,
       frontMask,
@@ -1048,12 +1392,20 @@ function opsServeSlice(s, lot, until, layout, cap, kinds, flow, deferSettle = fa
     if (ch !== 2) opsPatience(s, ticket, weather, hour);
     if (deferSettle) {
       pendingList.push(ticket);
-      pendingByDish[key] = (pendingByDish[key] || 0) + 1;
+      for (const it of basket.items) {
+        const k = D8(it.dishK, it.dishSlot);
+        pendingByDish[k] = (pendingByDish[k] || 0) + (it.qty || 1);
+      }
       spawned.push({
         type: ch === 2 ? "rider" : "customer",
         channel: ch,
-        recipeKind: dish.k,
-        dish: B0(dish),
+        recipeKind: leadItem.dishK,
+        dish: leadItem.name,
+        partySize,
+        orderMode,
+        dineMin,
+        itemCount: basket.totalDishCount,
+        hasSeasoning: basket.addons.some((ad) => /小料|蘸料/.test(ad.name)),
         ticket,
       });
     } else {
@@ -1066,7 +1418,7 @@ function opsServeSlice(s, lot, until, layout, cap, kinds, flow, deferSettle = fa
   }
 
   if (!deferSettle) {
-    today.seatedNow = Math.min(places*partySize, Math.round(dineWant * 1.4)*partySize);
+    today.seatedNow = Math.min(totalSeats, Math.round(dineWant * 1.4 * Math.max(1, groupDivisor)));
     today.queueNow = Math.max(0, Math.floor(((today.fastFreeAt || 0) - until) / serviceMinutes));
   }
   return spawned;
@@ -1352,6 +1704,12 @@ function opsCloseDay(s, lot) {
     dineOrders: t.dineOrders,
     takeoutOrders: t.takeoutOrders,
     deliveryOrders: t.deliveryOrders,
+    dineDiners: t.dineDiners || 0,
+    dishesServed: t.dishesServed || 0,
+    qrOrders: t.qrOrders || 0,
+    counterDineOrders: t.counterDineOrders || 0,
+    addonRev: Math.round(t.addonRev || 0),
+    avgDineMin: t.dineMinCount ? Math.round(t.dineMinSum / t.dineMinCount) : 0,
     dineRev: Math.round(t.dineRev),
     takeoutRev: Math.round(t.takeoutRev),
     deliveryGross: Math.round(t.deliveryGross),

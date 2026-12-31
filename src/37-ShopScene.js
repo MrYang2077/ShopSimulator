@@ -547,6 +547,28 @@ function opsSeatPosition(a, layout) {
   return a.chair.at.map((v,i) => (i ? obj.y : obj.x) * (1-scale) + v*scale);
 }
 
+function opsTrailPoint(lead, backDist) {
+  const path = lead.path;
+  if (!path?.length) return { pt: lead.pt, facing: lead.facing || [0, 1], street: !!lead.streetNormal };
+  let rem = backDist;
+  let cur = lead.pt;
+  for (let s = Math.min(lead.seg, path.length - 1); s >= 0; s--) {
+    const prev = path[s];
+    const d = Math.hypot(cur[0] - prev[0], cur[1] - prev[1]);
+    if (d >= rem && d > 0.001) {
+      const t = rem / d;
+      return {
+        pt: [cur[0] + (prev[0] - cur[0]) * t, cur[1] + (prev[1] - cur[1]) * t],
+        facing: [cur[0] - prev[0], cur[1] - prev[1]],
+        street: s < lead.insideStart - 1 || s > lead.insideEnd,
+      };
+    }
+    rem -= d;
+    cur = prev;
+  }
+  return { pt: path[0], facing: lead.facing || [0, 1], street: true };
+}
+
 function renderShop(g, cam, shape, layout, opt = {}) {
   const { m, pixel, depth, rect: q } = cam,
     { dot, poly, line } = shopArt(g);
@@ -571,13 +593,30 @@ function renderShop(g, cam, shape, layout, opt = {}) {
     const pt = a.pt.map((v,i) => (seat ? v + (seat[i]-v)*mix : v) + (1-mix)*(a.offset?.[i] || 0));
     return {...a, pt, tallSeat: seatObj?.id === "tallSeat", z: seat ? 0 : sidewalkZ(pt)};
   }) : [];
-  for(const lead of visitors.slice()){
-    if(!lead.seated||!lead.party)continue;
-    lead.party.forEach((chair,i)=>{
-      const pt=opsSeatPosition({chair},layout);
-      visitors.push({...lead,chair,pt,party:null,face:(lead.face+2+i*3)%16,
-        yaw:null,facing:opsVector(pt,chair.table),alpha:lead.sit,
-        shirt:["#b74845","#34695d","#dc9852","#8674b7","#5c7c99"][i]});
+  const companionShirts = ["#b74845", "#34695d", "#dc9852", "#8674b7", "#5c7c99", "#c9748f"];
+  for (const lead of visitors.slice()) {
+    if (!lead.party?.length) continue;
+    lead.party.forEach((chair, i) => {
+      const shirt = companionShirts[(lead.id + i) % companionShirts.length];
+      const face = (lead.face + 2 + i * 3) % 16;
+      if (lead.seated || lead.sit > 0.35) {
+        const pt = opsSeatPosition({ chair }, layout);
+        visitors.push({
+          ...lead, chair, pt, party: null, face, shirt,
+          yaw: null, facing: opsVector(pt, chair.table || lead.chair?.table || lead.pt),
+          alpha: Math.min(lead.alpha, lead.sit || 1), z: 0,
+        });
+      } else {
+        const trail = opsTrailPoint(lead, 0.46 * (i + 1));
+        if (!onStorey(shape, trail.pt[0]) || (shape.level === 2 && trail.street)) return;
+        visitors.push({
+          ...lead, chair: null, seated: false, sit: 0, meal: false, party: null, face, shirt,
+          pt: trail.pt, facing: trail.facing, yaw: null,
+          streetNormal: trail.street ? (lead.exiting ? lead.departNormal : lead.arriveNormal) : null,
+          gait: (lead.gait || 0) - (i + 1) * 1.1,
+          z: trail.street ? sidewalkZ(trail.pt) : 0,
+        });
+      }
     });
   }
   const street = (far) => {
@@ -688,6 +727,7 @@ function renderShop(g, cam, shape, layout, opt = {}) {
     );
   }
   const crew = live?.crew?.length ? live.crew : opt.staff || [];
+  const centerServed = new Set();
 
   for (const person of [...crew, ...visitors]) {
     if (person.streetNormal || !onStorey(shape,person.pt[0])) continue;
@@ -714,6 +754,15 @@ function renderShop(g, cam, shape, layout, opt = {}) {
         ? Math.max(depth(place), depth([tableObj.x, tableObj.y]) + 0.002)
         : depth(place) + 0.002;
       list.push({ depth: plateDepth, plate: { place, z: plateZ } });
+      // 多菜/火锅/烤肉/多人聚餐在桌中央额外摆一盘共享主菜或锅底，画面更丰盛
+      const tKey = Math.round(tablePt[0] * 10) + "," + Math.round(tablePt[1] * 10);
+      if (!centerServed.has(tKey) && ((who.ev?.itemCount || 1) >= 2 || who.ev?.hasSeasoning || who.party?.length)) {
+        centerServed.add(tKey);
+        const centerDepth = tableObj
+          ? Math.max(depth(tablePt), depth([tableObj.x, tableObj.y]) + 0.0025)
+          : depth(tablePt) + 0.0025;
+        list.push({ depth: centerDepth, plate: { place: tablePt, z: plateZ } });
+      }
     }
   }
   // 按实际出单状态在出餐台/吧台上摆放餐盘、外带袋或外卖待取餐包，无单时台面保持干净。

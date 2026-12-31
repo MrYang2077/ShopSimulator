@@ -229,10 +229,15 @@ var OpsLive = class {
       return best;
     };
     const grid = flow.customerGrid;
-    // 顾客离席走出后立即释放座位，不必等到完全走出画面才让下一位进店。
-    const occupied = new Set(this.actors.filter(a => a.chair && !a.exiting).map(a => a.chair));
-    const mode=this.p?.s?.venture?.service;
-    const seats = diningSeats(mode,layout,flow).filter(st=>!occupied.has(st));
+    // 顾客离席走出后立即释放座位（含同桌同行成员的座位），不必等到完全走出画面才让下一桌进店。
+    const occupied = new Set();
+    for (const a of this.actors) {
+      if (a.exiting) continue;
+      if (a.chair) occupied.add(a.chair);
+      if (a.party) for (const c of a.party) occupied.add(c);
+    }
+    const mode = this.p?.s?.venture?.service;
+    const seats = diningSeats(mode, layout, flow).filter(st => !occupied.has(st));
     const tableKey = (st) =>
       st.table ? Math.round(st.table[0] * 10) + "," + Math.round(st.table[1] * 10) : "p:" + st.index;
     const tableLoad = new Map();
@@ -245,6 +250,13 @@ var OpsLive = class {
       const rider = ev.type === "rider", lost = ev.type === "lost", dine = !lost && ev.channel === 0;
       // 外卖单优先合并到尚未取走的同店骑手（单趟最多 3 单），必须骑手取走后再结钱。
       if (rider && ev.ticket && this.bundleRiderOrder(ev)) continue;
+      const wantParty = dine
+        ? Math.max(1, ev.partySize || ev.ticket?.partySize || (mode === "banquet" ? 6 : 1))
+        : 1;
+      const isQr = dine && !mode && (ev.orderMode === "qr" || ev.ticket?.orderMode === "qr");
+      const profile = typeof opsDiningProfile === "function"
+        ? opsDiningProfile(ev.recipeKind ?? ev.ticket?.dishK ?? 0, mode)
+        : { noShare: mode === "banquet" || mode === "buffet" };
       ev.waitForSeat = dine && !seats.some(st => !occupied.has(st));
       if (this.actors.length >= Math.min(18, Math.max(10, (flow.seats || 0) + 6))) {
         unspawned.push(ev);
@@ -254,52 +266,104 @@ var OpsLive = class {
       const pickup = leastBusy(pickups, "pickup");
       const station = rider || ev.channel === 1 ? pickup : counter;
       if (!station) { unspawned.push(ev); continue; }
-      const tree = opsRouteTree(shape, grid, station.customer);
-      if (!tree) { unspawned.push(ev); continue; }
       const side = this.uid % 2 ? -1 : 1;
-      const arrival = opsStreetPath(shape, tree.doorIndex, tree.entry[0], side);
-      const path = [...arrival.points.reverse(), ...tree.entry];
-      const insideStart = arrival.points.length;
-      // 只在人行道起点防重叠，不再因为柜台有人就把后续顾客隐身拦在画面外造成假性积压。
-      const outside = this.actors.some(a => !a.outside && opsDist(a.pt, path[0]) < 0.75);
-      const serviceIndex = path.length - 1;
-      let chair, seatIndex = -1, pickupIndex=-1, seatTree=tree;
-      if(dine&&mode==="buffet"){
-        const via=pickup&&tree.seat(pickup.customer);
-        seatTree=pickup&&opsRouteTree(shape,grid,pickup.customer);
-        if(!via||!seatTree){unspawned.push(ev);continue;}
-        path.push(...via.slice(1));
-        pickupIndex=path.length-1;
-      }
+
+      // 堂食同桌选座：按同行人数寻找整桌/足额空位，优先完全空着的合身餐桌。
+      let chosenChairs = null;
       if (dine) {
-        // 优先挑完全空着的餐桌，避免陌生顾客都挤到同一张桌子；多张空桌之间按次序轮换入座。
-        const orderedSeats = seats
-          .filter((st) => !occupied.has(st) && (mode!=="banquet"||!tableLoad.has(tableKey(st))))
-          .map((st, idx) => ({
-            st,
-            load: tableLoad.get(tableKey(st)) || 0,
-            rot: (idx + this.uid * 3) % Math.max(1, seats.length),
-          }))
-          .sort((a, b) => a.load - b.load || a.rot - b.rot);
-        for (const { st } of orderedSeats) {
-          const seat = seatTree.seat(st.stand);
-          if (!seat) continue;
-          path.push(...seat.slice(1));
-          chair = st;
-          occupied.add(st);
+        const freeByTable = new Map();
+        for (const st of seats) {
+          if (occupied.has(st)) continue;
           const tk = tableKey(st);
-          tableLoad.set(tk, (tableLoad.get(tk) || 0) + 1);
-          seatIndex = path.length - 1;
+          let arr = freeByTable.get(tk);
+          if (!arr) freeByTable.set(tk, (arr = []));
+          arr.push(st);
+        }
+        const tableList = Array.from(freeByTable.entries())
+          .map(([tk, list], idx) => ({
+            tk,
+            list,
+            load: tableLoad.get(tk) || 0,
+            rot: (idx + this.uid * 3) % Math.max(1, freeByTable.size),
+          }))
+          .filter((g) => g.list.length >= wantParty && (!(mode === "banquet" || profile.noShare) || g.load === 0))
+          .sort((a, b) =>
+            (a.load > 0 ? 1 : 0) - (b.load > 0 ? 1 : 0) ||
+            (a.list.length - wantParty) - (b.list.length - wantParty) ||
+            a.rot - b.rot,
+          );
+        if (!tableList.length) {
+          ev.waitForSeat = true;
+          unspawned.push(ev);
+          continue;
+        }
+        chosenChairs = tableList;
+      }
+
+      let path, arrival, exit, insideStart, insideEnd, serviceIndex, seatIndex = -1, pickupIndex = -1, chair = null, party = null;
+      if (isQr && chosenChairs) {
+        // 桌边扫码点单：直接从门口走向分配好的餐桌，不挤在收银台前排队。
+        let directTree = null;
+        for (const grp of chosenChairs) {
+          const leadSeat = grp.list[0];
+          const dt = opsRouteTree(shape, grid, leadSeat.stand);
+          if (!dt) continue;
+          directTree = dt;
+          chair = leadSeat;
+          party = grp.list.slice(1, wantParty);
+          for (const c of grp.list.slice(0, wantParty)) occupied.add(c);
+          tableLoad.set(grp.tk, (tableLoad.get(grp.tk) || 0) + wantParty);
           break;
         }
-        if (!chair) { ev.waitForSeat = true; unspawned.push(ev); continue; }
+        if (!chair || !directTree) { ev.waitForSeat = true; unspawned.push(ev); continue; }
+        arrival = opsStreetPath(shape, directTree.doorIndex, directTree.entry[0], side);
+        path = [...arrival.points.reverse(), ...directTree.entry];
+        insideStart = arrival.points.length;
+        seatIndex = path.length - 1;
+        serviceIndex = seatIndex;
+        exit = opsStreetPath(shape, directTree.doorIndex, directTree.entry[0], -side);
+        path.push(...directTree.entry.slice(0, -1).reverse());
+        insideEnd = path.length - 1;
+        path.push(...exit.points);
+      } else {
+        const tree = opsRouteTree(shape, grid, station.customer);
+        if (!tree) { unspawned.push(ev); continue; }
+        arrival = opsStreetPath(shape, tree.doorIndex, tree.entry[0], side);
+        path = [...arrival.points.reverse(), ...tree.entry];
+        insideStart = arrival.points.length;
+        serviceIndex = path.length - 1;
+        let seatTree = tree;
+        if (dine && mode === "buffet") {
+          const via = pickup && tree.seat(pickup.customer);
+          seatTree = pickup && opsRouteTree(shape, grid, pickup.customer);
+          if (!via || !seatTree) { unspawned.push(ev); continue; }
+          path.push(...via.slice(1));
+          pickupIndex = path.length - 1;
+        }
+        if (dine && chosenChairs) {
+          for (const grp of chosenChairs) {
+            const leadSeat = grp.list[0];
+            const seatPath = seatTree.seat(leadSeat.stand);
+            if (!seatPath) continue;
+            path.push(...seatPath.slice(1));
+            chair = leadSeat;
+            party = wantParty > 1 ? grp.list.slice(1, wantParty) : null;
+            for (const c of grp.list.slice(0, wantParty)) occupied.add(c);
+            tableLoad.set(grp.tk, (tableLoad.get(grp.tk) || 0) + wantParty);
+            seatIndex = path.length - 1;
+            break;
+          }
+          if (!chair) { ev.waitForSeat = true; unspawned.push(ev); continue; }
+        }
+        // 返程走最近可达入口，堂食离席不必再绕去排队。
+        const back = chair ? opsRouteTree(shape, grid, chair.stand) : tree;
+        exit = opsStreetPath(shape, back.doorIndex, back.entry[0], -side);
+        path.push(...back.entry.slice(0, -1).reverse());
+        insideEnd = path.length - 1;
+        path.push(...exit.points);
       }
-      // 返程走最近可达入口，堂食离席不必再绕去排队。
-      const back = chair ? opsRouteTree(shape, grid, chair.stand) : tree;
-      const exit = opsStreetPath(shape, back.doorIndex, back.entry[0], -side);
-      path.push(...back.entry.slice(0, -1).reverse());
-      const insideEnd = path.length - 1;
-      path.push(...exit.points);
+      // 只在人行道起点防重叠，不再因为柜台有人就把后续顾客隐身拦在画面外造成假性积压。
+      const outside = this.actors.some(a => !a.outside && opsDist(a.pt, path[0]) < 0.75);
       const id = this.uid++;
       const tickets = ev.ticket ? [ev.ticket] : [];
       this.actors.push({
@@ -307,7 +371,9 @@ var OpsLive = class {
         shirt: rider ? id % 2 ? "#f5b82e" : "#2f8be6"
           : ["#e07b53", "#58997f", "#6a88b8", "#c9748f", "#cd924b", "#866ca5"][id % 6],
         path, serviceIndex, seatIndex, chair, station, pickup, counter, outside, pickupIndex,
-        service:dine?mode:null, party:dine&&mode==="banquet"?seats.filter(b=>b.index===chair.index&&b!==chair):null,
+        qr: isQr,
+        service: dine ? mode : null,
+        party: party && party.length ? party : null,
         insideStart, insideEnd, arriveNormal: arrival.normal, departNormal: exit.normal,
         streetNormal: arrival.normal, alpha: 0, seg: 0, pt: [...path[0]], ev,
         ticket: tickets[0] || null, tickets, settled: false, state: "arrival", born: this.clock,
@@ -377,7 +443,9 @@ var OpsLive = class {
       if (!path) continue;
       c.returning = null;
       const bundleExtra = make && a.tickets?.length > 1 ? (a.tickets.length - 1) * 320 : 0;
-      c.job = { actor: a, action, station, after, path, seg: 1, remaining: (make ? 1100 : till ? 560 : 480) + bundleExtra };
+      const itemCnt = a.ev?.itemCount || a.ticket?.items?.reduce((n, x) => n + (x.qty || 1), 0) || 1;
+      const dishExtra = make && itemCnt > 1 ? Math.min(900, (itemCnt - 1) * 180) : 0;
+      c.job = { actor: a, action, station, after, path, seg: 1, remaining: (make ? 1100 : till ? 560 : 480) + bundleExtra + dishExtra };
       return true;
     }
     return false;
@@ -393,6 +461,7 @@ var OpsLive = class {
     a.departNormal = a.arriveNormal;
     a.seg = a.insideStart = 0;
     a.chair = null;
+    a.party = null;
     a.seatIndex = -1;
     a.state = "leave";
     a.exiting = true;
@@ -418,13 +487,13 @@ var OpsLive = class {
     for (const a of this.actors) {
       if (a.outside) continue;
       if (this.crew.some(c => c.job?.actor === a)) { a.serviceWait = 0; continue; }
-      // 只计被队伍挡住、等收银或等空闲工位的时间。正常行走与实际服务不消耗排队耐心。
-      const waiting = a.ticket && !a.settled && a.kind !== "rider" && a.state !== "leave";
+      // 只计被队伍挡住、等收银或等空闲工位的时间。扫码入座、正常行走与实际服务不消耗前台排队耐心。
+      const waiting = a.ticket && !a.settled && !a.qr && a.kind !== "rider" && a.state !== "leave";
       if (waiting && a.seg >= a.insideStart - 1) {
         const q = a.ticket.patience || opsPatience(s, a.ticket);
         if (!q.checked) {
           const ahead = this.actors.filter(b => b.id < a.id && b.station === a.station &&
-            !b.outside && !b.exiting && !b.ordered && !b.seated && b.state !== "leave" &&
+            !b.outside && !b.exiting && !b.ordered && !b.seated && !b.qr && b.state !== "leave" &&
             (b.waitingInLine || b.seg >= b.serviceIndex)).length;
           const pace = isBarKind(a.ticket.dishK) ? 2.4 : 3.2;
           const expected = ahead * pace / Math.sqrt(Math.max(1, this.crew.filter(c => c.on).length));
@@ -498,6 +567,7 @@ var OpsLive = class {
         const res = this.settleActor(s, layout, a);
         if (res && !res.ok) {
           a.chair = null;
+          a.party = null;
           a.ordered = false;
           a.path = [a.pt, ...a.path.slice(0, a.seg + 1).reverse()];
           a.insideEnd = a.seg + 1 - a.insideStart;
@@ -625,6 +695,7 @@ var OpsLive = class {
     }
   }
   moveVisitors(elapsed) {
+    const closingBell = !!(this.p?.s?.ops?.active && this.p.s.time >= this.p.s.ops.dayCloseAt);
     for (let i = this.actors.length - 1; i >= 0; i--) {
       const a = this.actors[i], lost = a.ev.type === "lost";
       a.walking = false;
@@ -645,17 +716,52 @@ var OpsLive = class {
           this.spawnFloat(a.pt, a.ev.text, lost || a.ev.mood === "bad" ? "warn" : a.ev.redeemed ? "info" : "ok");
         }
         a.state = "leave";
-        a.wait = soldOut ? 480 : a.service==="banquet"?14500:a.service==="buffet"?9600:a.chair ? 4200 : 650;
+        let eatMs = 650;
+        if (soldOut) {
+          eatMs = 480;
+        } else if (a.chair) {
+          // 1 游戏分钟 = 1250 动画毫秒，火锅/烤肉/宴席真实用餐可达 75–120 分钟（1.25–2 小时）。
+          const dineMin = a.ev?.dineMin || a.ticket?.dineMin || (
+            typeof opsDineDuration === "function"
+              ? opsDineDuration(a.ev?.recipeKind ?? a.ticket?.dishK ?? 0, a.service, 1 + (a.party?.length || 0))
+              : 15
+          );
+          eatMs = a.service === "buffet" ? Math.max(6000, dineMin * 1250 - 3600) : Math.max(4200, dineMin * 1250);
+        }
+        a.wait = eatMs;
         a.meal = !soldOut && !!a.chair;
         a.carry = !soldOut && !a.chair && !lost;
       }
-      if (a.wait > 0) { a.wait -= elapsed; continue; }
+      if (a.wait > 0) {
+        a.wait -= closingBell && a.state === "leave" && a.meal ? elapsed * 2.2 : elapsed;
+        continue;
+      }
+      if (a.state === "qr") {
+        // 桌边扫码完成：直接在线下单扣料入账，然后后厨制作、服务员上菜。
+        let soldOut = false;
+        const hasTickets = a.tickets?.length > 0 || !!a.ticket;
+        if (hasTickets && !a.settled && this.p?.s && this.p?.lot) {
+          const room = h3(this.p.s, this.p.lot);
+          const res = this.settleActor(this.p.s, room.built || room.draft, a);
+          if (res && !res.ok) soldOut = true;
+        } else if (!hasTickets && a.ev.text) {
+          this.spawnFloat(a.pt, a.ev.text, "ok");
+        }
+        if (soldOut) {
+          a.state = "leave";
+          a.wait = 450;
+          continue;
+        }
+        a.ordered = true;
+        a.state = "cook";
+        continue;
+      }
       if (a.state === "leave") {
         a.seated = false; a.meal = false; a.exiting = true;
         if (a.sit > 0) continue;
       }
       // 同一柜台前已有更早到达的顾客在办理时，后来的顾客在柜台前一步位置可见排队，不叠在同一格也不隐身卡在门外。
-      if (!a.exiting && !a.ordered && a.seg < a.serviceIndex && a.seg >= a.insideStart - 1) {
+      if (!a.exiting && !a.ordered && !a.qr && a.seg < a.serviceIndex && a.seg >= a.insideStart - 1) {
         const ahead = this.actors.find(
           (b) =>
             b !== a &&
@@ -663,6 +769,7 @@ var OpsLive = class {
             !b.exiting &&
             !b.ordered &&
             !b.seated &&
+            !b.qr &&
             b.station === a.station &&
             b.id < a.id &&
             opsDist(a.pt, b.pt) < 0.72,
@@ -673,7 +780,7 @@ var OpsLive = class {
           continue;
         }
       }
-      if (!a.exiting && a.seg === a.serviceIndex && !a.ordered) {
+      if (!a.exiting && !a.qr && a.seg === a.serviceIndex && !a.ordered) {
         a.facing = opsVector(a.pt, a.station.at);
         if (a.state === "arrival") a.state = lost ? "ready" : a.chair ? "pay" : "cook";
         continue;
@@ -683,6 +790,13 @@ var OpsLive = class {
         this.spawnFloat(a.pt,"自取食材","info");continue;
       }
       if (!a.exiting && a.seg === a.seatIndex) {
+        if (a.qr && a.state === "arrival") {
+          a.seated = true;
+          a.facing = opsVector(a.chair.at, a.chair.table || a.station.at);
+          a.state = "qr";
+          a.wait = 700;
+          continue;
+        }
         if(a.state==="toGrill"){
           a.state="grilling";a.carry=false;a.wait=3600;
           this.spawnFloat(a.pt,"自助烤制","info");
@@ -694,7 +808,7 @@ var OpsLive = class {
       const to = a.path[a.seg + 1];
       if (!to) { this.actors.splice(i, 1); continue; }
       const pace = this.guide(a, to, elapsed);
-      const stop = a.exiting ? a.path.length - 1 : a.state==="selfPickup" ? a.pickupIndex : a.ordered ? a.seatIndex : a.serviceIndex;
+      const stop = a.exiting ? a.path.length - 1 : a.qr ? a.seatIndex : a.state==="selfPickup" ? a.pickupIndex : a.ordered ? a.seatIndex : a.serviceIndex;
       let budget = elapsed * (a.exiting ? 0.00148 : 0.00126) * pace;
       while (budget > 0 && a.seg < stop) {
         const next = a.path[a.seg+1], remaining = opsDist(a.pt,next);
@@ -758,7 +872,17 @@ var OpsLive = class {
       for (const ev of this.visitQueue) if (ev.ticket) activeIds.add(ev.ticket.id);
       for (const tk of ops.today.pendingTickets.slice()) {
         if (activeIds.has(tk.id)) continue;
-        const ev = { type: tk.ch === 2 ? "rider" : "customer", channel: tk.ch, recipeKind: tk.dishK, ticket: tk };
+        const ev = {
+          type: tk.ch === 2 ? "rider" : "customer",
+          channel: tk.ch,
+          recipeKind: tk.dishK,
+          partySize: tk.partySize,
+          orderMode: tk.orderMode,
+          dineMin: tk.dineMin,
+          itemCount: tk.items?.reduce((n, it) => n + (it.qty || 1), 0) || 1,
+          hasSeasoning: tk.addons?.some((ad) => /小料|蘸料/.test(ad.name)) || false,
+          ticket: tk,
+        };
         if (tk.ch === 2) this.deliveryQueue.push(ev);
         else this.visitQueue.push(ev);
         activeIds.add(tk.id);
@@ -967,6 +1091,23 @@ function drawOpsOverlayInScene(g, cam, shape, layout, s, live, now) {
         g.moveTo(0,-5); g.lineTo(0,0); g.lineTo(3,2);
       }
       g.stroke(); g.restore();
+    }
+  }
+  // Table-side QR ordering badge while seated customer scans & orders
+  if (ops.phase === "open") {
+    for (const a of live.actors) {
+      if (!onStorey(shape, a.pt[0]) || a.state !== "qr" || a.outside || a.exiting) continue;
+      const [x, y] = pixel(a.pt, 1.52);
+      const labelText = "📱 扫码点单";
+      g.save();
+      g.font = 'bold 11px "Microsoft YaHei",sans-serif';
+      const tw = Math.max(66, g.measureText(labelText).width + 14);
+      rect(x - tw / 2, y - 10, tw, 20, "#2c7a5b", 8, "#fff5d8", 1.2);
+      g.fillStyle = "white";
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillText(labelText, x, y);
+      g.restore();
     }
   }
   // Multi-order delivery rider badge (shows bundled count while waiting to pick up)

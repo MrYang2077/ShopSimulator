@@ -45,12 +45,26 @@ function openOpsHub(page, tab = 0, back = page.open, revFilter = 0) {
         false,
         374,
       );
-      screen.viewport(254, screen.base - 10, 346 + topDishes.length * 42 + log.length * 56, offset, (y) => {
-        screen.box(15, y, 402, 164, 12, "white");
-        screen.text("客流与流失诊断", 28, y + 22, 15, X);
-        screen.pair(y + 50, "路过 / 排队", t.pass + " 人次 · 排队 " + t.queueNow + " 人");
-        opsLossRows(screen, y + 80, t);
-        y += 176;
+      screen.viewport(254, screen.base - 10, 404 + topDishes.length * 42 + log.length * 56, offset, (y) => {
+        screen.box(15, y, 402, 222, 12, "white");
+        screen.text("客流、点单与流失诊断", 28, y + 22, 15, X);
+        screen.pair(y + 50, "路过 / 排队", t.pass + " 人次 · 排队 " + t.queueNow + " · 在座 " + (t.seatedNow || 0));
+        screen.pair(
+          y + 78,
+          "点单方式",
+          "桌边扫码 " + (t.qrOrders || 0) + " 桌 · 前台 " + ((t.counterDineOrders || 0) + t.takeoutOrders) + " 单",
+          D,
+        );
+        const avgParty = t.dineOrders ? ((t.dineDiners || t.dineOrders) / t.dineOrders).toFixed(1) : "0";
+        const avgMin = t.dineMinCount ? Math.round(t.dineMinSum / t.dineMinCount) : 0;
+        screen.pair(
+          y + 106,
+          "堂食节奏",
+          t.dineOrders ? "桌均 " + avgParty + " 人" + (avgMin ? " · 均餐 " + avgMin + " 分钟" : "") : "开张后统计桌均人数与用餐时长",
+          q,
+        );
+        opsLossRows(screen, y + 138, t);
+        y += 234;
         screen.text("今日热销餐品", 20, y + 12, 15, X);
         y += 30;
         if (!topDishes.length) {
@@ -426,7 +440,8 @@ function openDaySummary(page, record, back = page.open) {
       false,
       374,
     );
-    screen.viewport(202, screen.base - 10, 706 + (r.cashEvents?.length || 0) * 28 + warnings.length * 36, offset, (y) => {
+    const hasDineDetail = !!(r.qrOrders || r.addonRev || r.avgDineMin);
+    screen.viewport(202, screen.base - 10, (hasDineDetail ? 734 : 706) + (r.cashEvents?.length || 0) * 28 + warnings.length * 36, offset, (y) => {
       if (warnings.length) {
         for (const w of warnings) {
           screen.box(15, y, 402, 30, 9, "#ffebe6", r1);
@@ -434,15 +449,24 @@ function openDaySummary(page, record, back = page.open) {
           y += 36;
         }
       }
-      screen.box(15, y, 402, 280, 12, "white");
+      screen.box(15, y, 402, hasDineDetail ? 308 : 280, 12, "white");
       screen.text("一、营收与外卖明细", 28, y + 20, 15, X);
-      screen.pair(y + 48, "堂食（" + r.dineOrders + "单）", K(r.dineRev));
-      screen.pair(y + 76, "外带（" + r.takeoutOrders + "单）", K(r.takeoutRev));
-      screen.pair(y + 104, "外卖（" + r.deliveryOrders + "单）", K(r.deliveryGross));
-      screen.pair(y + 132, "外卖扣费合计", "-" + K(r.couponSub + r.platformFee + r.adSpend), r1);
-      screen.pair(y + 160, "外卖实收净额", K(r.deliveryNet), D);
-      opsLossRows(screen, y + 190, r);
-      y += 292;
+      const dineLabel = r.dineDiners ? "堂食（" + r.dineOrders + "桌 · " + r.dineDiners + "人）" : "堂食（" + r.dineOrders + "单）";
+      screen.pair(y + 48, dineLabel, K(r.dineRev));
+      let ry = y + 76;
+      if (hasDineDetail) {
+        const parts = ["扫码 " + (r.qrOrders || 0) + " 桌"];
+        if (r.avgDineMin) parts.push("均餐 " + r.avgDineMin + " 分");
+        if (r.addonRev) parts.push("小料主食 " + K(r.addonRev));
+        screen.pair(ry, "堂食详情", parts.join(" · "), q);
+        ry += 28;
+      }
+      screen.pair(ry, "外带（" + r.takeoutOrders + "单）", K(r.takeoutRev));
+      screen.pair(ry + 28, "外卖（" + r.deliveryOrders + "单）", K(r.deliveryGross));
+      screen.pair(ry + 56, "外卖扣费合计", "-" + K(r.couponSub + r.platformFee + r.adSpend), r1);
+      screen.pair(ry + 84, "外卖实收净额", K(r.deliveryNet), D);
+      opsLossRows(screen, ry + 114, r);
+      y += hasDineDetail ? 320 : 292;
 
       screen.box(15, y, 402, 212, 12, "white");
       screen.text("二、成本、分摊费用与结余", 28, y + 20, 15, X);

@@ -965,6 +965,138 @@ function test() {
   assert.equal(p.drawer.locked, true);
   p.drawer.clear();
 
+  // 5b. Realistic dining durations, multi-person parties, multi-dish + condiment orders, and table-side QR ordering
+  {
+    const hotpotMin = opsDineDuration(47, null, 4, () => 0.5);
+    const bbqMin = opsDineDuration(35, null, 4, () => 0.5);
+    const stirfryMin = opsDineDuration(23, null, 3, () => 0.5);
+    const teaMin = opsDineDuration(0, null, 1, () => 0.5);
+    assert(hotpotMin >= 90 && hotpotMin <= 135, "4p hotpot should dine 1.5-2h+, got " + hotpotMin);
+    assert(bbqMin >= 90 && bbqMin <= 135, "4p BBQ should dine 1.5-2h+, got " + bbqMin);
+    assert(stirfryMin >= 55 && stirfryMin <= 85, "3p stir-fry should dine ~1h, got " + stirfryMin);
+    assert(teaMin >= 7 && teaMin <= 15, "1p milk tea should be brisk, got " + teaMin);
+
+    // Party size ratio check: hotpot/BBQ overwhelmingly multi-person vs breakfast/milk tea mostly solo
+    let seed = 17;
+    const detRand = () => ((seed = (seed * 16807) % 2147483647) % 10000) / 10000;
+    const sampleSolo = (kind) => {
+      const prof = opsDiningProfile(kind, null);
+      let solo = 0;
+      for (let i = 0; i < 200; i++) if (opsPickPartySize(prof, detRand, 6) === 1) solo++;
+      return solo / 200;
+    };
+    assert(sampleSolo(47) < 0.15, "hotpot solo ratio should be low");
+    assert(sampleSolo(35) < 0.15, "BBQ solo ratio should be low");
+    assert(sampleSolo(1) > 0.5, "breakfast solo ratio should be >50%");
+
+    // Multi-dish stir-fry + rice & hotpot + dipping sauce baskets + fair value scoring
+    const hpState = F4(s);
+    hpState.cash = 500000;
+    _1(hpState).dishes = [47];
+    hpState.provisions.orders = [];
+    hpState.provisions.batches = [];
+    for (const d of T4(hpState)) assert.equal(s7(hpState, { ...d, live: true, channels: [true, true, true] }), "");
+    const hpCap = { dry: 500, cold: 500, frozen: 500 };
+    assert.equal(fe(hpState, { source: 0, grade: 1, credit: false, quantities: W8(hpState, hpCap, 25) }, hpCap, hpState.time), "");
+    hpState.time += 120;
+    hpState.ops.phase = "open";
+    hpState.ops.today = opsFreshToday(hpState.ops.day);
+    const hpMenu = T4(hpState).filter((d) => d.live);
+    const hpBasket = opsBuildOrderItems(opsDiningProfile(47, null), 0, 4, hpMenu, 1, detRand);
+    assert(hpBasket.totalDishCount >= 2, "4p hotpot should order pot + extra dish");
+    assert(hpBasket.addons.some((a) => a.name === "秘制小料" && a.qty === 4), "4p hotpot should include 4x dipping sauce");
+    const hpTicket = {
+      id: 7001, ch: 0, dishK: hpBasket.items[0].dishK, dishSlot: hpBasket.items[0].dishSlot,
+      unitPrice: hpBasket.unitPrice, items: hpBasket.items, addons: hpBasket.addons,
+      partySize: 4, orderMode: "qr", presale: false, dineMin: hotpotMin, appeal: 65, frontMask: 3, seed: 701,
+    };
+    const hpRes = opsSettleTicket(hpState, lot, hpTicket, hpCap);
+    assert(hpRes.ok && /小料/.test(hpRes.text), "hotpot float should mention 小料, got " + hpRes.text);
+    assert.equal(hpState.ops.today.dineDiners, 4);
+    assert.equal(hpState.ops.today.qrOrders, 1);
+    assert.equal(hpState.ops.today.addonRev, 24);
+    assert(hpState.ops.today.valueSum >= 4.0, "multi-dish table must not be penalized as overpriced");
+
+    const sfState = F4(s);
+    sfState.cash = 500000;
+    _1(sfState).dishes = [23];
+    sfState.provisions.orders = [];
+    sfState.provisions.batches = [];
+    for (const d of T4(sfState)) assert.equal(s7(sfState, { ...d, live: true, channels: [true, true, true] }), "");
+    assert.equal(fe(sfState, { source: 0, grade: 1, credit: false, quantities: W8(sfState, hpCap, 25) }, hpCap, sfState.time), "");
+    sfState.time += 120;
+    sfState.ops.phase = "open";
+    sfState.ops.today = opsFreshToday(sfState.ops.day);
+    const sfBasket = opsBuildOrderItems(opsDiningProfile(23, null), 0, 3, T4(sfState).filter((d) => d.live), 1, detRand);
+    assert(sfBasket.totalDishCount >= 3, "3p stir-fry should order 3-4 dishes, got " + sfBasket.totalDishCount);
+    assert(sfBasket.addons.some((a) => a.name === "米饭" && a.qty === 3), "3p stir-fry should include 3x rice");
+
+    // Order mode split: presale/takeout/delivery never QR; dine-in-heavy hotpot mostly QR with some cash counter
+    const hpProf = opsDiningProfile(47, null);
+    assert.equal(opsOrderMode(hpProf, 0, true, 12, true, detRand), "presale");
+    assert.equal(opsOrderMode(hpProf, 1, true, 12, false, detRand), "takeout");
+    assert.equal(opsOrderMode(hpProf, 2, true, 12, false, detRand), "delivery");
+    let qrCnt = 0, cashCnt = 0;
+    for (let i = 0; i < 200; i++) {
+      if (opsOrderMode(hpProf, 0, true, 12, false, detRand) === "qr") qrCnt++;
+      else cashCnt++;
+    }
+    assert(qrCnt > 140 && cashCnt > 5, "hotpot should be mostly QR with some counter cash guests");
+
+    // 3D OpsLive: 4p QR hotpot group picks 4-seat table, skips counter, settles at seat, waiter serves, eats 1.5h+
+    const dineShape = { w: 8, h: 6, doors: [[4, 6]], poly: [[0, 0], [8, 0], [8, 6], [0, 6]] };
+    const dinePlan = {
+      pieces: [
+        { id: "counter", x: 2, y: 1.5, turn: 0 },
+        { id: "pass", x: 4, y: 1.5, turn: 0 },
+        { id: "gear:电磁炉", x: 6, y: 1.5, turn: 0 },
+        { id: "fridge", x: 0.7, y: 0.7, turn: 0 },
+        { id: "rack", x: 7.3, y: 0.7, turn: 0 },
+        { id: "set2", x: 2, y: 4.4, turn: 0 },
+        { id: "set4", x: 5.5, y: 4.4, turn: 0 },
+      ],
+      zones: {},
+      style: 0,
+    };
+    const dineFlow = l7(dineShape, dinePlan, [47], true);
+    const qrState = F4(hpState);
+    qrState.room.built = dinePlan;
+    qrState.ops.dayCloseAt = qrState.time + 600;
+    qrState.ops.today.pendingTickets = [];
+    const qrTk = { ...hpTicket, id: 7002, dineMin: 95 };
+    qrState.ops.today.pendingTickets.push(qrTk);
+    const qrLive = new OpsLive({ s: qrState, lot, overlay: { shopScene: true }, opening: {}, drawer: {}, calc: {}, dirty: false });
+    qrLive.flow = dineFlow;
+    qrLive.syncCrew(qrState, dineShape, dinePlan);
+    for (const c of qrLive.crew) c.on = true;
+    const unsp = qrLive.spawnActors(dineShape, dinePlan, dineFlow, [{
+      type: "customer", channel: 0, recipeKind: 47, partySize: 4, orderMode: "qr", dineMin: 95,
+      itemCount: hpBasket.totalDishCount, hasSeasoning: true, ticket: qrTk,
+    }]);
+    assert.equal(unsp.length, 0);
+    const grp = qrLive.actors[0];
+    assert.equal(grp.qr, true);
+    assert.equal(grp.serviceIndex, grp.seatIndex, "QR diner goes directly to table without counter stop");
+    assert.equal(grp.party.length, 3, "4p party should hold lead + 3 companion chairs");
+    assert.equal(dinePlan.pieces[grp.chair.index].id, "set4", "4p party must pick 4-seat table over 2-seat table");
+    // Second 4p group cannot overlap on the occupied 4-seat table
+    const unsp2 = qrLive.spawnActors(dineShape, dinePlan, dineFlow, [{
+      type: "customer", channel: 0, recipeKind: 47, partySize: 4, orderMode: "qr", dineMin: 95,
+    }]);
+    assert.equal(unsp2.length, 1, "second 4p group must wait when only 2-seat table remains");
+    const saw = new Set();
+    let maxEatWait = 0;
+    for (let step = 0; step < 600 && !grp.meal; step++) {
+      qrLive.moveVisitors(50);
+      qrLive.runService(qrState, dinePlan, 50);
+      saw.add(grp.state);
+      if (grp.meal) maxEatWait = grp.wait;
+    }
+    assert(saw.has("qr") && saw.has("cook") && saw.has("serve"), "QR table must go qr -> cook -> serve");
+    assert(grp.settled && grp.meal, "QR table should settle at seat and receive meal");
+    assert(maxEatWait >= 95 * 1250 - 200, "hotpot meal wait should match 95 game minutes, got " + maxEatWait);
+  }
+
   // 6. Store transfer valuation, listing, buyer reverse haggling, and sale completion
   const val = opsTransferValuation(s, lot);
   assert(val.total >= 3000);
