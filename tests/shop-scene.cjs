@@ -246,6 +246,64 @@ function test() {
   assert(t.overlay.shopScene);
   const lot = t.lot,
     shape = T3(lot);
+  // 贴两面墙的包厢，转向后的任一门可通就能用满六席，堵住最后一扇门则不可用。
+  {
+    const box = {w:8,h:8,poly:[[0,0],[8,0],[8,8],[0,8]],doors:[[4,8]]};
+    for (let turn=0; turn<4; turn++) {
+      const plan=I8();
+      plan.pieces.push({id:"setPrivate",x:turn%2?1.4:1.525,y:turn%2?1.525:1.4,turn});
+      const flow=l7(box,plan,[],true);
+      assert.equal(flow.seats,6);
+      assert(flow.stations.every(st=>st.stand===flow.stations[0].stand));
+      assert(opsRouteTree(box,flow.customerGrid,flow.stations[0].stand));
+      plan.pieces.push({id:"wall",x:turn%2?3:1.6,y:turn%2?1.6:3,turn,length:3});
+      assert.equal(l7(box,plan,[]).seats,0);
+    }
+    const sim=F4(s);
+    const room=h3(sim,lot);
+    const cash=sim.cash;
+    for (let style=0;style<4;style++) {
+      const draft=autoShopLayout(sim,lot,[0],style);
+      assert.equal(draft.style,style);
+      assert(!draft.pieces.some((pc,i)=>L5(shape,draft,pc,i)));
+      const check=l7(shape,draft,[0]);
+      assert(check.seats && !check.issues.length && check.usable.includes(0));
+    }
+    assert(autoShopLayout({},lot,[],0));
+    assert.equal(sim.cash,cash);
+    room.draft=autoShopLayout(sim,lot,[0],0);
+    assert.equal(oe(sim,lot,[0]),"");
+    y2(sim,room.until-sim.time+1,0);
+    const sink=room.draft.pieces.find(pc=>pc.id==="sink");
+    const old=sink.x;
+    sink.x+=.1;
+    if(L5(shape,room.draft,sink,room.draft.pieces.indexOf(sink)))sink.x=old-.1;
+    sink.turn=(sink.turn+2)%4;
+    const paid=sim.cash;
+    const move=Z6(sim,lot,room.draft,[0]);
+    assert(move.changed && !move.total && !move.hours);
+    assert.equal(oe(sim,lot,[0]),"");
+    assert.equal(sim.cash,paid);
+    assert.equal(room.built.pieces.find(pc=>pc.id==="sink").x,sink.x);
+    assert(!h5(sim));
+    const table=room.draft.pieces.find(pc=>pc.id==="set2");
+    const qty=room.owned[table.id];
+    room.draft.pieces.splice(room.draft.pieces.indexOf(table),1);
+    const rebate=Z6(sim,lot,room.draft,[0]);
+    assert.equal(rebate.total,-Math.floor(l2(table.id)[3]*.45));
+    assert.equal(sim.cash,paid);
+    assert.equal(oe(sim,lot,[0]),"");
+    assert.equal(sim.cash,paid+rebate.refund);
+    assert.equal(room.owned[table.id]||0,qty-1);
+    assert.equal(Z6(sim,lot,room.draft,[0]).refund,0);
+    assert(oe(sim,lot,[0]));
+    room.draft.pieces.push(table);
+    assert.equal(Z6(sim,lot,room.draft,[0]).purchase[table.id],1);
+    const gifted=F4(sim);
+    gifted.room.owned={};
+    gifted.room.reused=O0(room.built);
+    assert.equal(Z6(gifted,lot,I8(),[0]).refund,0);
+  }
   const blank = I8();
   for (const id of ["barLong","barShort"]) {
     const item = R8(shape,blank,id);

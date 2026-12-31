@@ -22,9 +22,19 @@ var F4 = (t) => JSON.parse(JSON.stringify(t)),
         w,
         k,
         M = "",
-        P,
+        P, previewFlow, autoPlans = new WeakSet(), marks = true,
         T = () => l.draft,
-        E = () => P ?? (P = l7(building, T(), e)),
+        E = () => P ?? (P = l7(building, T(), e, true)),
+        markData = () => {
+          if (!w || M) return [T(), E(), p];
+          if (previewFlow?.piece !== w || previewFlow?.base !== T()) {
+            const temp = {...T(), pieces:T().pieces.slice()};
+            const index = p < 0 ? temp.pieces.length : p;
+            temp.pieces[index]=w;
+            previewFlow={piece:w,base:T(),data:[temp,l7(building,temp,e,true),index]};
+          }
+          return previewFlow.data;
+        },
         O = () => (h5(i) ? (o.toast("施工中，" + A1(l.until) + " 完工后可调整"), !0) : !1),
         z = () => {
           ((p = -1),
@@ -38,6 +48,18 @@ var F4 = (t) => JSON.parse(JSON.stringify(t)),
         },
         Z = (L) => {
           O() || (c.push(T()), c.length > 40 && c.shift(), (h.length = 0), (l.draft = L), z());
+        },
+        furnish = () => {
+          if (O()) return;
+          const next = autoPlans.has(T()) ? (T().style+1)%N0.length : T().style;
+          o.withLoading("正在按门位和设备安排动线", () => {
+            const plan = autoShopLayout(i,s,e,next);
+            if (!plan) return o.toast("没有找到全套可用方案，请手动布置或减少品类", "warn");
+            Z(plan);
+            autoPlans.add(plan); d=0; u=0;
+            const seats=diningSeats(i.venture?.service,plan,E()).length;
+            o.toast(N0[next]+" · "+seats+" 座 · 草图可撤销，确认后结算","ok");
+          });
         },
         V = (L, G) => {
           if (O()) return;
@@ -88,7 +110,7 @@ var F4 = (t) => JSON.parse(JSON.stringify(t)),
           (l.original && L.push(["恢复接手时的装修", () => Z(F4(l.original))]),
             l.built && L.push(["恢复已施工布局", () => Z(F4(l.built))]),
             L.push(["返回图纸", () => {}]),
-            o.popup("重新布置", "已购家具留在库中，重新摆放同一件不重复计费。可以撤销。", ...L));
+            o.popup("重新布置", "草图可撤销。移位免费，确认施工时减少的自购物件按 45% 回收，重新购入按原价。", ...L));
         },
         S = () => a7(E().issues, m).filter(it=>onStorey(r,it.at[0])),
         R = () => {
@@ -128,38 +150,34 @@ var F4 = (t) => JSON.parse(JSON.stringify(t)),
             );
           let L = Z6(i, s, T(), e),
             G = E();
-          if (!T().pieces.length) return o.toast("请先从下方选一件设备", "warn");
+          if (!T().pieces.length && !l.built) return o.toast("请先从下方选一件设备", "warn");
           let $ = G.problems.slice(0, 3),
             Q =
               L.detail +
               `
-合计 ` +
-              K(L.total) +
+${L.total < 0 ? "净返还" : "合计"} ` +
+              K(Math.abs(L.total)) +
               " \xB7 余 " +
               K(i.cash - L.total) +
-              `
-工期 ` +
-              L.hours +
-              " 小时 \xB7 预计 " +
-              A1(i.time + L.hours * 60) +
-              " 完工" +
+              (L.hours ? "\n工期 " + L.hours + " 小时 · 预计 " + A1(i.time + L.hours * 60) + " 完工" : "\n确认后立即生效，不占用游戏时间") +
               ($.length
                 ? `
 尚未满足开业条件
 ` +
                   $.join(`
 `)
-                : `
-施工期间可继续招聘、配菜单和办证。`);
+                : L.hours ? "\n施工期间可继续招聘、配菜单和办证。" : "");
           o.popup(
             "核对施工单",
             Q,
             [
-              $.length ? "仍按现状施工" : "确认施工",
+              $.length ? "仍按当前方案应用" : L.hours ? "确认施工" : "确认应用",
               () => {
                 let e1 = oe(i, s, e);
                 if (e1) return o.toast(e1, "warn");
-                (n(), o.toast("已开工 \xB7 " + A1(l.until) + " 完工", "ok"));
+                o.opsLive?.reset();
+                n();
+                o.toast(L.hours ? "已开工 · " + A1(l.until) + " 完工" : L.total < 0 ? "已调整 · 返还 " + K(-L.total) : "已免费调整布局", "ok");
               },
               N2,
             ],
@@ -211,6 +229,7 @@ var F4 = (t) => JSON.parse(JSON.stringify(t)),
                   district,
                   s:i, edit: true,
                   grid: f === 0,
+                  fitMarks: f===0 && marks ? markData() : null,
                   selected: p,
                   preview: w,
                   bad: !!M,
@@ -275,20 +294,17 @@ var F4 = (t) => JSON.parse(JSON.stringify(t)),
               X,
               13,
             );
-            if (f === 0)
-              u1(
-                12,
-                $ - 43,
-                103,
-                33,
-                y ? "每格 0.5 米" : "自由 · 细调",
-                () => {
-                  y = !y;
-                },
-                "#fff3d9",
-                X,
-                13,
-              );
+            if (f === 0) {
+              const toggle=()=>{marks=!marks;};
+              if (marks) {
+                u1(12,$-43,106,33,"",toggle,"#fff6dd",X,12);
+                this.text("员工",40,$-26,14,"#345eae","center");
+                this.text("顾客",89,$-26,14,"#107357","center");
+                this.box(64,$-36,1,19,0,"#d9be9e");
+              } else u1(12,$-43,106,33,"显示站位",toggle,"#fff6dd",X,13);
+              if (!w) u1(124,$-43,120,33,autoPlans.has(L)?"换款 › "+N0[(L.style+1)%N0.length]:"一键自动装修",furnish,D,"white",13);
+              if (w) this.text("每格 0.5 米",180,$-26,13,X,"center");
+            }
           }
           if (f === 0 && w && !o.chartTouch) {
             const [cx, cy] = e1.pixel([w.x, w.y]);
@@ -687,12 +703,13 @@ var F4 = (t) => JSON.parse(JSON.stringify(t)),
                 ? "施工进度"
                 : !e.length
                   ? "选品后核价"
-                  : l.built && !A.total
+                  : !A.changed && !A.total && !A.hours
                     ? "检查通行与站位"
-                    : "施工单 · " + K(A.total),
+                    : A.total < 0 ? "返还 " + K(-A.total)
+                    : !A.total && !A.hours ? "免费应用布局" : "施工单 · " + K(A.total),
               w
                 ? () => o.toast("请先放下或取消预览", "warn")
-                : !h5(i) && l.built && !A.total
+                : !h5(i) && !A.changed && !A.total && !A.hours
                   ? R
                   : B,
               N2,

@@ -37,6 +37,12 @@ function shopStands(shape, layout, flow, workers, s) {
       : flow.stations
           .filter((a) => a.stand && !a.reason && !a.seat && prefer.test(layout.pieces[a.index].id))
           .map((a) => a.stand);
+    // 有排班收银员时优先站收银台，服务员优先守出餐台。
+    const preferred = worker.role === 2 ? "counter" : "pass";
+    if (!onFloor && worker.id && worker.role >= 2) {
+      const priority = new Set(flow.stations.filter(a => layout.pieces[a.index]?.id === preferred).map(a => a.stand));
+      spots.sort((a,b) => Number(priority.has(b))-Number(priority.has(a)));
+    }
     let center = spots[0] || mid;
     let pt;
     for (let gap of [0.155, 0.075, 0]) {
@@ -734,11 +740,11 @@ function renderShop(g, cam, shape, layout, opt = {}) {
       }
     }
     if (live.deliveryQueue?.length) {
-      const defIdx =
-        layout.pieces.findIndex((pc) => pc.id === "pass") >= 0
-          ? layout.pieces.findIndex((pc) => pc.id === "pass")
-          : layout.pieces.findIndex((pc) => isBareBar(pc.id) || pc.id === "counter");
-      for (let k = 0; k < Math.min(3, live.deliveryQueue.length); k++) addStage(defIdx, "delivery");
+      const usable = (live.flow?.stations || []).filter(st=>st.customer && st.stand && !st.reason);
+      const passes = usable.filter(st=>layout.pieces[st.index].id==="pass");
+      const targets = passes.length ? passes : usable;
+      for (let k=0; k<Math.min(3,live.deliveryQueue.length) && targets.length; k++)
+        addStage(targets[k%targets.length].index, "delivery");
     }
   }
 
@@ -788,6 +794,7 @@ function renderShop(g, cam, shape, layout, opt = {}) {
       }
   }
   street(false);
+  if (opt.fitMarks) drawFitStands(g,cam,shape,...opt.fitMarks);
   if (opt.liveActors && opt.s && typeof drawOpsOverlayInScene === "function")
     drawOpsOverlayInScene(g, cam, shape, layout, opt.s, opt.liveActors, now);
   g.restore();

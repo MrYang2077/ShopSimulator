@@ -22,6 +22,12 @@ function test() {
     assert(d.live&&d.service===mode);
     assert(T4(s).every(item=>item.channels.join()==="true,false,false"));
     for(const [id,q] of G2(H0(N8(s.kind,0),false)))assert.equal(H0(d,false)[id],q*amount);
+    for(let style=0;style<4;style++){
+      const proposal=autoShopLayout(s,lot,[s.kind],style);
+      assert(proposal && !proposal.pieces.some((pc,i)=>L5(T3(lot),proposal,pc,i)));
+      assert(!checkDining(s,lot,proposal,l7(T3(lot),proposal,[s.kind])));
+      if(lot.duplex)assert(proposal.pieces.some(pc=>pc.x>T3(lot).stair.x));
+    }
     const draft=h3(s,lot).draft;
     const invalid={...draft,pieces:draft.pieces.filter(pc=>!["setPrivate","setGrill"].includes(pc.id))};
     assert(checkDining(s,lot,invalid,l7(T3(lot),invalid,[s.kind])));
@@ -388,6 +394,26 @@ function test() {
   const scene = new OpsLive({s:solo, lot, overlay:{shopScene:true}, opening:{}, drawer:{}, calc:{}});
   scene.flow = l7(actorShape, layout, [0], true);
   scene.syncCrew(solo, actorShape, layout);
+  // 多柜台分别派单，工人不会同时领取同一站位的任务，忙完回到各自的岗位。
+  {
+    const floor={w:10,h:7,poly:[[0,0],[10,0],[10,7],[0,7]],doors:[[5,7]]};
+    const draft=I8();
+    draft.pieces=["counter","pass","pass","counter"].map((id,i)=>({id,x:2*i+2,y:3,turn:0}));
+    const testLive=new OpsLive({s:solo});
+    const map=testLive.flow=l7(floor,draft,[],true);
+    const workers=[0,1,2,3].map(id=>({id,role:2,skills:[],frontDuties:3}));
+    testLive.crew=shopStands(floor,draft,map,workers,solo).map(c=>({...c,on:true,home:c.pt,pt:c.pt.slice()}));
+    testLive.spawnActors(floor,draft,map,Array.from({length:4},()=>({channel:1,type:"customer",recipeKind:0})));
+    assert.equal(testLive.actors.length,4);
+    assert.equal(testLive.actors.filter(a=>a.station.index===1).length,2);
+    assert.equal(testLive.actors.filter(a=>a.station.index===2).length,2);
+    for(const a of testLive.actors){a.state="collect";a.outside=false;}
+    testLive.runService(solo,draft,50);
+    assert.deepEqual(testLive.crew.flatMap(c=>c.job?[c.job.station.index]:[]).sort(),[1,2]);
+    for(let i=0;i<150;i++)testLive.runService(solo,draft,50);
+    assert(testLive.actors.every(a=>a.state==="ready"));
+    assert(testLive.crew.every(c=>opsDist(c.home,c.pt)<.15));
+  }
   const served = (channel) => {
     scene.spawnActors(actorShape, layout, scene.flow, [{type:channel === 2 ? "rider" : "customer", channel, recipeKind:0, text:"+13"}]);
     const a = scene.actors[0];

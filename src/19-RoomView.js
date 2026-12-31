@@ -1065,7 +1065,10 @@ function E4(t, n, e, o, i, s = {}) {
     for (let b of s.flow.stations) {
       if (b.reason || !onStorey(n,b.at[0])) continue;
       if (b.seat) {
-        s.layer !== 2 && m(b.at, "#176451", !1);
+        if (s.layer !== 2) {
+          m(b.at, "#176451", !1);
+          if (e.pieces[b.index].id === "setPrivate" && b.stand) m(b.stand,"#197562",!0);
+        }
         continue;
       }
       let y = (x, v) => {

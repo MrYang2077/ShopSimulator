@@ -213,9 +213,21 @@ var OpsLive = class {
   }
   spawnActors(shape, layout, flow, events) {
     const stations = flow.stations.filter(st => st.customer && st.stand && !st.reason);
-    const counter = stations.find(st => layout.pieces[st.index].id === "counter");
-    const pickup = stations.find(st => layout.pieces[st.index].id === "pass")
-      || stations.find(st => isBareBar(layout.pieces[st.index].id)) || counter;
+    const ofKind = id => stations.filter(st => layout.pieces[st.index].id === id);
+    const tills = ofKind("counter"), passes = ofKind("pass");
+    const bars = stations.filter(st => isBareBar(layout.pieces[st.index].id));
+    const pickups = passes.length ? passes : bars.length ? bars : tills;
+    // 一单锁定同一个台面，排队、员工派工、餐盘与取餐共用该目标。
+    const leastBusy = (choices, field) => {
+      let best, min = Infinity;
+      for (let j = 0; j < choices.length; j++) {
+        const target = choices[(j + this.uid) % choices.length];
+        const load = this.actors.filter(a => a[field] === target && !a.exiting &&
+          (field === "counter" ? !a.ordered : !a.meal && !a.carry)).length;
+        if (load < min) { best = target; min = load; }
+      }
+      return best;
+    };
     const grid = flow.customerGrid;
     // 顾客离席走出后立即释放座位，不必等到完全走出画面才让下一位进店。
     const occupied = new Set(this.actors.filter(a => a.chair && !a.exiting).map(a => a.chair));
@@ -238,6 +250,8 @@ var OpsLive = class {
         unspawned.push(ev);
         continue;
       }
+      const counter = leastBusy(tills, "counter");
+      const pickup = leastBusy(pickups, "pickup");
       const station = rider || ev.channel === 1 ? pickup : counter;
       if (!station) { unspawned.push(ev); continue; }
       const tree = opsRouteTree(shape, grid, station.customer);
@@ -308,7 +322,7 @@ var OpsLive = class {
       const positions = shopStands(shape, layout, this.flow, shift.workers, s);
       this.crew = positions.map(({worker, pt}) => {
         const prev = this.crew.find(c => c.worker === worker);
-        if (prev) { prev.home = pt; return prev; }
+        if (prev) { prev.home = pt; prev.returning = null; return prev; }
         return { worker, pt: pt.slice(), home: pt, facing: [1, 1] };
       });
       this.crewKey = key;
@@ -317,12 +331,34 @@ var OpsLive = class {
       c.on = shift.onDuty.includes(c.worker);
       if (!c.on) {
         c.job = null; c.action = ""; c.carry = false; c.walking = false;
-        if (!c.returning && c.home && opsDist(c.pt, c.home) > 0.15) {
-          const back = opsRouteTree(null, this.flow.staffGrid, c.home)?.from(c.pt);
-          if (back) c.returning = { path: back, seg: 1 };
-        }
       }
     }
+  }
+  // 空闲人员回到各自的岗位。原站位正在接单时，退到同一连通区的空位。
+  parkCrew(c) {
+    if (!c.home) return;
+    const grid = this.flow.staffGrid;
+    const reserved = this.crew.filter(o => o !== c).map(o =>
+      o.job?.station?.stand || o.returning?.goal || o.pt);
+    const free = pt => reserved.every(target => opsDist(pt,target) >= .52);
+    if (c.returning && free(c.returning.goal)) return;
+    c.returning = null;
+    let goal = c.home;
+    if (!free(goal)) {
+      if (free(c.pt)) return;
+      const {cells, cols, point} = grid;
+      const root = Math.floor(c.pt[1]/f5)*cols + Math.floor(c.pt[0]/f5);
+      let best = Infinity;
+      goal = null;
+      for (let j=0; j<cells.length; j++) {
+        if (!cells[j] || cells[j]!==cells[root]) continue;
+        const pt=point(j), dist=opsDist(pt,c.home)+opsDist(pt,c.pt)*.6;
+        if (dist < best && free(pt)) { goal=pt; best=dist; }
+      }
+    }
+    if (!goal || opsDist(c.pt,goal)<.12) return;
+    const path=opsRouteTree(null,grid,goal)?.from(c.pt);
+    if (path) c.returning={path,seg:1,goal};
   }
   // 每个工位只派一名当班人员。兼岗店长按顺序收款、制作、取餐、送达。
   assign(s, layout, a, action, station, after) {
@@ -332,10 +368,11 @@ var OpsLive = class {
       (make ? !c.worker.id || c.worker.skills.includes(a.ev.recipeKind) :
         frontDuties(s, c.worker) & (till ? 1 : 2)));
     const available = candidates.length ? candidates : this.crew.filter(c => c.on && !make);
-    const score = (c) => (c.worker.id && (make ? c.worker.role === 0 : c.worker.role >= 2) ? -6 : 0)
+    const score = (c) => (opsDist(c.pt, station.stand) < .42 ? -8 : 0)
+      + (c.worker.id && (make ? c.worker.role === 0 : c.worker.role >= 2) ? -6 : 0)
       + opsDist(c.pt, station.stand);
     for (const c of available.filter(c => !c.job).sort((x, y) => score(x) - score(y))) {
-      if (this.crew.some(other => other.job?.station === station)) return false;
+      if (this.crew.some(other => other.job && opsDist(other.job.station.stand,station.stand)<.52)) return false;
       const path = opsRouteTree(null, this.flow.staffGrid, station.stand)?.from(c.pt);
       if (!path) continue;
       c.returning = null;
@@ -438,6 +475,7 @@ var OpsLive = class {
       const job = c.job;
       if (!job || !this.actors.includes(job.actor)) {
         c.job = null; c.walking = false; c.action = ""; c.carry = false;
+        this.parkCrew(c);
         const ret = c.returning;
         if (ret && ret.seg < ret.path.length && opsWalk(c, ret.path[ret.seg], elapsed * 0.0019)) ret.seg++;
         else if (ret && ret.seg >= ret.path.length) c.returning = null;
@@ -474,6 +512,9 @@ var OpsLive = class {
       }
       if (action === "collect" && a.chair) {
         const route = opsRouteTree(null, staffGrid, a.chair.stand)?.from(c.pt);
+        if (route && this.crew.some(other => other !== c && other.job && opsDist(other.job.station.stand,a.chair.stand)<.52)) {
+          a.state="serve"; c.job=null; c.action=""; continue;
+        }
         if (route) {
           c.job = { ...job, station: a.chair, action: "serve", path: route, seg: 1, after: "ready", remaining: 420 };
           a.state = "serve";
@@ -488,10 +529,6 @@ var OpsLive = class {
       }
       a.state = job.after;
       a.serviceWait = 0;
-      if (action === "serve") {
-        const back = opsRouteTree(null, staffGrid, c.home)?.from(c.pt);
-        if (back) c.returning = {path: back, seg: 1};
-      }
       c.job = null; c.carry = false; c.action = "";
     }
   }

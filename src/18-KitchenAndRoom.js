@@ -1022,35 +1022,33 @@ function Z6(t, n, e, o) {
   function T(C, S) {
     return Math.min(Math.hypot(C.x, C.y), ...S.map((R) => Math.hypot(R.x - C.x, R.y - C.y)));
   }
-  let E = (C) =>
-      C.pieces.reduce(
-        (S, R) =>
-          S +
-          (R.id === "sink"
-            ? Math.round(
-                T(
-                  R,
-                  C.pieces.filter((B) => B.id === "water"),
-                ) * 110,
-              )
-            : R.id.startsWith("gear:")
-              ? Math.round(
-                  T(
-                    R,
-                    C.pieces.filter((B) => B.id === "power"),
-                  ) * 36,
-                )
-              : 0),
-        0,
-      ),
-    O = Math.max(0, E(e) - (i.built || i.original ? E(i.built ?? i.original) : 0)),
-    z = i.built && JSON.stringify(i.built) !== JSON.stringify(e),
-    Z = z ? Math.round(150 + n.area * 5) : 0,
-    V = f + g + m + v + k + P + O + Z,
+  // 只计新增设备的线路。已有设备调位、转向和划区不产生施工费。
+  const lines = {}, recycled = {}, before = i.built ? O0(i.built) : {};
+  for (const pc of e.pieces) {
+    const sink = pc.id === "sink";
+    if (!sink && !pc.id.startsWith("gear:")) continue;
+    const ports = e.pieces.filter(p => p.id === (sink ? "water" : "power"));
+    (lines[pc.id] ??= []).push(Math.round(T(pc, ports) * (sink ? 110 : 36)));
+  }
+  let O = 0, refund = 0;
+  for (const [id, costs] of Object.entries(lines)) {
+    const count = i.built ? u[id] || 0 : costs.length;
+    O += costs.sort((a,b) => a-b).slice(0, count).reduce((a,b) => a+b, 0);
+  }
+  // 以已施工净减少量为上限。交接与总部配送物品不可折现，旧档闲置物品仍可复用。
+  for (const [id, count] of Object.entries(before)) {
+    const supplied = (i.reused[id] || 0) + Number(p.includes(id));
+    const qty = Math.round(100 * Math.min(i.owned[id] || 0, count - Math.max(d[id] || 0, supplied))) / 100;
+    if (qty <= 0) continue;
+    recycled[id] = qty;
+    refund += Math.floor(qty * l2(id)[3] * 0.45 + 1e-6);
+  }
+  const changed = !i.built || JSON.stringify(i.built) !== JSON.stringify(e),
+    V = f + g + m + v + k + P + O - refund,
     _ =
       (h ? Math.ceil(n.area / 20 + 1) * 24 : 0) +
       (v || k || P ? 24 : 0) +
-      (z || g || m || O ? 6 : 0),
+      (g || m || O ? 6 : 0),
     J = [
       (i.original && !i.built && !h
         ? "沿用原店装修 · 基础施工"
@@ -1062,11 +1060,15 @@ function Z6(t, n, e, o) {
       "设备 " + K(g) + " \xB7 家具隔断 " + K(m),
       "供电 " + x + " \u2192 " + Math.max(y, x) + " kW \xB7 " + K(v),
       "接管和热源 " + K(k) + " \xB7 布线 " + K(O),
-      "旧铺修缮 " + K(P) + " \xB7 返工 " + K(Z),
+      "旧铺修缮 " + K(P) + " · 原物件移位免费",
+      ...(Object.keys(recycled).length ? [
+        "拆除回收 45%  −" + K(refund),
+        Object.entries(recycled).map(([id,qty]) => l2(id)[0] + " × " + qty + (id==="wall"?"米":"")).join("、")
+      ] : []),
     ].join(`
 `);
   return {
-    purchase: u,
+    purchase: u, recycled, refund, changed,
     need: Math.max(y, x),
     detail: J,
     total: V,
@@ -1100,7 +1102,7 @@ function oe(t, n, e) {
   }
   let r = Z6(t, n, o.draft, e);
   if (t.cash < r.total) return "余额还差 " + K(r.total - t.cash);
-  if (!r.hours && !r.total && o.built) return "该方案已经完工";
+  if (!r.changed && !r.hours && !r.total) return "该方案已经完工";
   ((t.cash -= r.total),
     (o.spent += r.total),
     (o.until = t.time + r.hours * 60),
@@ -1109,6 +1111,10 @@ function oe(t, n, e) {
     (o.connected = !0),
     (o.utilityPaid = Math.max(o.utilityPaid || 0, r.utilityNeeded)),
     (o.brandKey = r.key));
+  for (const [id, qty] of Object.entries(r.recycled)) {
+    o.owned[id] = Math.round((o.owned[id] - qty) * 100) / 100;
+    if (!o.owned[id]) delete o.owned[id];
+  }
   for (let [l, a] of Object.entries(r.purchase)) o.owned[l] = (o.owned[l] || 0) + a;
   return (
     o.invoices.push({ at: t.time, until: o.until, cost: r.total, detail: r.detail }),
@@ -2185,6 +2191,17 @@ function l7(t, n, e, includeGrid = false) {
           ) <= 0.75 && !m(o1, [u1.x, u1.y])
         );
       });
+    // 包厢两端各有一米宽的门。外部寻路只到可达门口，包厢内六席共享入口。
+    let entry;
+    if (Q.id === "setPrivate") {
+      const axis = Q.turn % 2 ? 0 : 1;
+      entry = C(e1.filter(cell => {
+        if (!v[cell]) return false;
+        const pt = r(cell);
+        return Math.abs(pt[1-axis]-o1[1-axis]) <= .46 &&
+          Math.abs(pt[axis]-o1[axis]) > 1.4 && !m(pt,o1);
+      }),o1);
+    }
     for (let u1 = 0; u1 < a1; u1++) {
       let F =
           Q.id === "set2"
@@ -2200,12 +2217,13 @@ function l7(t, n, e, includeGrid = false) {
       if (tableSets[Q.id]) [F, I] = tableSets[Q.id][u1];
       for (let W = 0; W < Q.turn; W++) [F, I] = [-I, F];
       let A = [Q.x + F, Q.y + I],
-        j = C(
+        j = Q.id === "setPrivate" ? entry : C(
           e1.filter((W) => v[W] && J(r(W), A) <= 1.05 && !m(r(W), A)),
           A,
         ),
         N =
-          !M1.length && !Q.id.startsWith("set")
+          Q.id === "setPrivate" ? (entry ? "" : "请让包厢任一门口通向前厅")
+          : !M1.length && !Q.id.startsWith("set")
             ? "座位旁没有餐桌"
             : !j || Y5(n, ...A) !== 0
               ? "顾客无法靠近这个座位"
@@ -2236,7 +2254,12 @@ function l7(t, n, e, includeGrid = false) {
         : M.push("设备被隔开，请留出相通的操作空间")),
     V || P.push("没有可用堂食座位，可做外带"),
     _ > V && P.push(_ - V + " 个座位不靠桌或无法入座"));
-  let G = k.filter(($) => !!$.reason);
+  const blockedRooms = new Set();
+  let G = k.filter(st => {
+    if (!st.reason || blockedRooms.has(st.index)) return false;
+    if (c[st.index].id === "setPrivate") blockedRooms.add(st.index);
+    return true;
+  });
   return (
     G.some(($) => !$.seat) && !B.length && P.push("有设备缺少站位，请查看通行站位"),
     {
