@@ -53,7 +53,7 @@ Get-Content -Encoding utf8 -Path src/20-*.js | Select-Object -First 60
 | 地图与选址 | 01–08 道路、地图和市场，12–13 租约与调查，24 铺面详情，26–30 客流、笔记和蹲点。七图为津口老街、桥西水巷、镜湖新区、云岚山、稻香镇、峡川市、宁安古城，地图 ID 依次为 0、1、2、8、9、10、11。 |
 | 签约与读档 | 31-Play 管输入、绘制、存读档。签约成功后调用 `lockHandover` 固定交接内容，再进 `workshop.open()`。已签约读档也直接进店，没选品时仍能看铺和试摆。32-Handover 管租前预览和交接清单。 |
 | 选品与筹备 | 15–18 管品类、加盟、开店方案和核心规则。22-Pantry 管菜单、采购和库存，34-OpeningFees 管开业技术费。23-Workshop 串联资金、时间、开业检查和账单。 |
-| 自动装修与回收 | 52-AutoFit 的 autoShopLayout 以 P4 配设备、L5 查占位、l7 查可达性，支持四种风格、双层和大店。20 在预览和摆放时显示 drawFitStands。包厢以任一可达入口供六席共用。18 的 Z6 区分 changed、refund 和 recycled，零费用改动也要允许应用。oe 在确认时扣减自购物件并记净费用。45 按出餐台负载派单，parkCrew 管空闲归位。 |
+| 自动装修与回收 | 52-AutoFit 的 autoShopLayout 用 fitCandidate 沿后墙和侧墙试排，按 P4 取设备、L5 查占位、l7 生成两套网格。fitWalks 使用 opsRouteTree 比较入口、收银、制作、取餐、入座与送餐的距离。47 的大店预设复用同一生成器，originalDiningDraft 兼容旧档。生成结果是普通草图，路线和备选方案不写入存档。20 在预览和摆放时显示 drawFitStands。包厢以任一可达入口供六席共用。18 的 Z6 区分 changed、refund 和 recycled，零费用改动也要允许应用。oe 在确认时扣减自购物件并记净费用。45 按出餐台负载派单，parkCrew 管空闲归位。 |
 | 装修与视角 | 20-FitEditor 管拖放、旋转、撤销和施工。19-RoomView 保留俯视划区与通行检查。35-ShopGeometry 管三维投影、拾取和家具，36-ShopStreet 管街景、墙面和地板，37-ShopScene 管人物与绘制，38-ShopHome 管店内界面。36 的 `shopDistrict` 读取所在街道、同排铺面和周边地标。室外距离为画面压缩，室内保留真实米制尺寸。 |
 | 招聘与排班 | 21-Team 管招聘、排班、证照和活动，33-CounterService 管不同业态的岗位与兼岗。39-Hourly 管逐小时排班，40-Preparation 管筹备时间表和签约后的街区界面。饮品店可由吧台出品，含热餐的混合菜单仍需相应后厨设施。 |
 | 公共界面 | 09-Paper、16-PrepPage 提供画布控件、分页、滚动和底栏。10-Opening 管开始与续玩，11-Drawer 管弹窗及部分谈价逻辑，25-Calculator 管计算器。31-Play 负责点击、拖动和刷新。 |

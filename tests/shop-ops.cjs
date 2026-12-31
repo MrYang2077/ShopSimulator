@@ -25,10 +25,15 @@ function test() {
     for(let style=0;style<4;style++){
       const proposal=autoShopLayout(s,lot,[s.kind],style);
       assert(proposal && !proposal.pieces.some((pc,i)=>L5(T3(lot),proposal,pc,i)));
-      assert(!checkDining(s,lot,proposal,l7(T3(lot),proposal,[s.kind])));
+      const flow=l7(T3(lot),proposal,[s.kind],true);
+      assert(!checkDining(s,lot,proposal,flow));
+      const walks=fitWalks(T3(lot),proposal,flow,mode);
+      assert(walks && walks.serve>0);
+      if(mode==="buffet")assert(walks.via>0);
       if(lot.duplex)assert(proposal.pieces.some(pc=>pc.x>T3(lot).stair.x));
     }
     const draft=h3(s,lot).draft;
+    assert.deepEqual(draft,autoShopLayout(s,lot,[s.kind],draft.style));
     const invalid={...draft,pieces:draft.pieces.filter(pc=>!["setPrivate","setGrill"].includes(pc.id))};
     assert(checkDining(s,lot,invalid,l7(T3(lot),invalid,[s.kind])));
     assert.equal(oe(s,lot,[s.kind]),"");

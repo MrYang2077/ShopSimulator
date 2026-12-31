@@ -262,12 +262,32 @@ function test() {
     const sim=F4(s);
     const room=h3(sim,lot);
     const cash=sim.cash;
+    const signatures=[new Set(),new Set(),new Set()];
     for (let style=0;style<4;style++) {
       const draft=autoShopLayout(sim,lot,[0],style);
       assert.equal(draft.style,style);
       assert(!draft.pieces.some((pc,i)=>L5(shape,draft,pc,i)));
-      const check=l7(shape,draft,[0]);
+      const check=l7(shape,draft,[0],true);
       assert(check.seats && !check.issues.length && check.usable.includes(0));
+      const routes=fitWalks(shape,draft,check);
+      assert(routes && routes.line>0 && routes.cook>0 && routes.serve>0 && routes.worst>0);
+      const parts=[pc=>P4([0]).includes(pc.id),pc=>pc.id.startsWith("set"),pc=>isDecoration(pc.id)||pc.id==="wall"];
+      parts.forEach((test,i)=>{
+        const list=draft.pieces.filter(test);
+        assert(list.length>0);
+        signatures[i].add(JSON.stringify(list));
+      });
+    }
+    assert(signatures.every(set=>set.size===4));
+    // 异形铺的后厨要能折返，主通道不能靠增加座位来堵死。
+    const cutLot=i4(0).lots[0],cutShape=T3(cutLot);
+    for (const kinds of [[0],[0,1,2]]) {
+      const plan=autoShopLayout({},cutLot,kinds,0);
+      assert(plan);
+      const nav=l7(cutShape,plan,kinds,true);
+      assert.equal(nav.usable.length,kinds.length);
+      assert(fitWalks(cutShape,plan,nav));
+      if(kinds.length===1)assert(nav.seats>=10);
     }
     assert(autoShopLayout({},lot,[],0));
     assert.equal(sim.cash,cash);

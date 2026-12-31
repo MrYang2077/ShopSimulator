@@ -49,17 +49,35 @@ var F4 = (t) => JSON.parse(JSON.stringify(t)),
         Z = (L) => {
           O() || (c.push(T()), c.length > 40 && c.shift(), (h.length = 0), (l.draft = L), z());
         },
-        furnish = () => {
+        furnish = (selected) => {
           if (O()) return;
-          const next = autoPlans.has(T()) ? (T().style+1)%N0.length : T().style;
+          const next = selected ?? (autoPlans.has(T()) ? (T().style+1)%N0.length : T().style);
           o.withLoading("正在按门位和设备安排动线", () => {
             const plan = autoShopLayout(i,s,e,next);
             if (!plan) return o.toast("没有找到全套可用方案，请手动布置或减少品类", "warn");
             Z(plan);
-            autoPlans.add(plan); d=0; u=0;
+            autoPlans.add(plan); f=0; d=0; u=0;
             const seats=diningSeats(i.venture?.service,plan,E()).length;
-            o.toast(N0[next]+" · "+seats+" 座 · 草图可撤销，确认后结算","ok");
+            o.toast(seats ? N0[next]+" · "+seats+" 座 · 可撤销，确认后结算"
+              : "设备已配齐，暂时只能外带，可换款或减少品类",seats?"ok":"warn");
           });
+        },
+        layoutInfo = () => {
+          const plan=T(), flow=E(), walks=fitWalks(building,plan,flow,i.venture?.service);
+          if (!walks) return R();
+          const seats=diningSeats(i.venture?.service,plan,flow).length;
+          const pickup=plan.pieces.some(pc=>pc.id==="pass")?"出餐台":"收银台";
+          const meters=n=>n.toFixed(1)+" 米";
+          const note=[
+            seats ? "可用座位 "+seats+" 个" : "暂无堂食座位，建议外带",
+            "入口到收银台 "+meters(walks.line),
+            "员工从各工位到"+pickup+"平均 "+meters(walks.cook),
+            ...(i.venture?.service==="buffet"?["收银到自取台 "+meters(walks.via)] : []),
+            ...(seats? [(i.venture?.service==="buffet"?"自取台":pickup)+"到最远桌位 "+meters(walks.worst)] : []),
+            "距离按可走路线估算。点换款可试其他摆法，确认施工才结算。",
+          ];
+          o.popup(N0[plan.style]+" · 布局与动线",note.join("\n"),
+            ["查看通行与站位",R],["试试下一款",()=>furnish()],["返回图纸",()=>{}]);
         },
         V = (L, G) => {
           if (O()) return;
@@ -106,7 +124,7 @@ var F4 = (t) => JSON.parse(JSON.stringify(t)),
         C = () => {
           if (O()) return;
           let L = [["清空草图", () => Z(I8()), "#a64e33"]];
-          if(i.venture?.service)L.push(["套用"+serviceName(i.venture.service)+"布局",()=>Z({...diningDraft(s,i.venture.service),style:T().style})]);
+          if(i.venture?.service)L.push(["套用"+serviceName(i.venture.service)+"布局",()=>furnish(T().style)]);
           (l.original && L.push(["恢复接手时的装修", () => Z(F4(l.original))]),
             l.built && L.push(["恢复已施工布局", () => Z(F4(l.built))]),
             L.push(["返回图纸", () => {}]),
@@ -525,6 +543,10 @@ ${L.total < 0 ? "净返还" : "合计"} ` +
                       13,
                     )
                   : u1(375, U, 45, 34, "收起", () => z(), "white", q, 12));
+            } else if (autoPlans.has(L) && !d) {
+              const count=diningSeats(i.venture?.service,L,E()).length;
+              u1(12,U,288,35,N0[L.style]+" · "+count+" 座 · 查看动线 ›",layoutInfo,l1,D,14);
+              u1(310,U,107,35,"重置布局",C,"white",r1,13);
             } else if (learningShop(o) && e.length && !d && !h5(i)) {
               const next = j[0];
               u1(12, U, 288, 35, next
@@ -582,7 +604,7 @@ ${L.total < 0 ? "净返还" : "合计"} ` +
                 402,
               ));
           else if (f === 2)
-            (this.text("地板、家具和墙面配色", 17, $ + 21, 16),
+            (this.text("选色后可保留摆法，也可按风格重排", 17, $ + 21, 16),
               N0.forEach((j, N) => {
                 let W = 12 + N * 103,
                   H = $ + 40;
@@ -590,7 +612,7 @@ ${L.total < 0 ? "净返还" : "合计"} ` +
                   K0(G, W + 23, this.y + H + 5, 49, N, 0),
                   G.save(),
                   G.translate(W + 48, this.y + H + 28),
-                  shopThumbnail(G, "set2", N, 57, 40),
+                  shopThumbnail(G, i.venture?.service==="buffet"?"setGrill":i.venture?.service==="banquet"?"setHall":fitThemes[N].tables[0], N, 57, 40),
                   G.restore(),
                   this.text(j, W + 48, H + 65, 14, L.style === N ? D : X, "center"),
                   this.text(K(K6[N]) + "/㎡", W + 48, H + 82, 12, q, "center"),
@@ -598,16 +620,8 @@ ${L.total < 0 ? "净返还" : "合计"} ` +
                     N !== L.style && Z({ ...L, style: N });
                   }));
               }),
-              this.text(
-                "风格与陈设影响吸引力 \xB7 包装修品牌抵扣基础工程",
-                216,
-                $ + 153,
-                13,
-                q,
-                "center",
-                !1,
-                396,
-              ));
+              u1(13,$+138,406,34,"按「"+fitThemes[L.style].name+"」重排整店 · 可撤销",
+                ()=>furnish(L.style),D,"white",14));
           else {
             let j = E();
             this.tabs(12, $ + 9, 408, 38, ["全部标记", "顾客通行", "操作站位"], m, (H) => {

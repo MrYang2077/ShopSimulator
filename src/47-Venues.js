@@ -312,7 +312,13 @@ function checkDining(s,lot,layout,flow){
   }else if(!ids.includes("setHall")||!ids.includes("setPrivate"))return "大厅宴席桌、独立包厢各需至少一组，六个座位都要能入座";
   return "";
 }
-function diningDraft(lot,mode){
+function diningDraft(lot,mode,style=0){
+  const dishes=[mode==="buffet"?35:38];
+  const plan=autoShopLayout({venture:{dishes,service:mode}},lot,dishes,style);
+  return plan || {...originalDiningDraft(lot,mode),style};
+}
+// 旧存档的空白大店预设只用于识别未手改的布局与特殊铺形兜底。
+function originalDiningDraft(lot,mode){
   const shape=T3(lot),plan=I8(),k=mode==="buffet"?35:38;
   const width=shape.stair?.w||shape.w;
   function add(id,x,y,turn=0){
@@ -367,11 +373,13 @@ function chooseDining(s,lot,mode){
   const first=serviceDish(v5(s).menu[D8(k,0)]??N8(k,0),mode);
   s7(s,{...first,live:true});
   const room=h3(s,lot);
-  const previousPreset=previous&&JSON.stringify(room.draft.pieces)===JSON.stringify(diningDraft(lot,previous).pieces);
-  if(!room.built&&(!room.draft.pieces.length||previousPreset)&&!Object.keys(room.draft.zones).length&&!h5(s)){
-    const draft=diningDraft(lot,mode);
-    draft.style=room.draft.style;
-    if(draft.pieces.length)room.draft=draft;
+  if(!room.built && !h5(s)){
+    const {style,pieces,zones}=room.draft;
+    const unzoned=!Object.keys(zones).length;
+    const untouched=previous && (unzoned
+      ? JSON.stringify(pieces)===JSON.stringify(originalDiningDraft(lot,previous).pieces)
+      : JSON.stringify(room.draft)===JSON.stringify(diningDraft(lot,previous,style)));
+    if((!pieces.length && unzoned) || untouched) room.draft=diningDraft(lot,mode,style);
   }
   return "";
 }
@@ -389,16 +397,16 @@ function largeDiningPage(page){
         page.text(serviceName(mode),30,y+28,21,i?"#a34c38":"#276653","left",true);
         page.text(diningRule(mode),30,y+60,15,X,"left",true);
         page.text(i?"一单占一桌，后厨做菜，服务员送餐。":"顾客先结账，再去出餐台取食材，自己烤。",30,y+89,14,q);
-        page.text(i?"包厢自带围屏，六座都要留通道。":"按每位两份原料备货，只接堂食。",30,y+113,14,q);
+        page.text(i?"包厢任一门通向前厅，六席都能用。":"按每位两份原料备货，只接堂食。",30,y+113,14,q);
         page.text("起售价 "+K(diningPrice({k:i?38:35,slot:0,service:mode}))+(i?"/桌":"/位"),30,y+150,15,X,"left",true);
         page.button(232,y+130,170,40,active?"查看方案":!ok?v.active?"加盟限制":"需 120㎡":"选择"+serviceName(mode),()=>{
           if(active)return page.plan();
           if(!p2(lot).allowed(i?38:35))return p.toast("租约不允许经营该类热食");
           if(!ok)return p.toast(v.active?"加盟店需遵循品牌方案":"请签下至少 120㎡ 的大铺");
-          p.popup("经营"+serviceName(mode),"将改为单品类自营，首款套餐自动上架。空白装修会生成可编辑的草图，已有布置会保留，请自行调整。",["确认选择",()=>{
+          p.popup("经营"+serviceName(mode),"将改为单品类自营，首款套餐自动上架。空白装修会生成可编辑的草图，已有布置会保留，请自行调整。",["确认选择",()=>p.withLoading("正在安排厨房与堂食动线",()=>{
             const err=chooseDining(s,lot,mode);if(err)return p.toast(err);
             page.plan();
-          }],["再看看",()=>largeDiningPage(page)]);
+          })],["再看看",()=>largeDiningPage(page)]);
         },active||!ok?"#947c6c":D,"white");
       });
       if(v.service)page.button(15,top+443,402,42,"切回普通经营 · 恢复单份定价",()=>{
