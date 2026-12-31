@@ -427,6 +427,7 @@ var H4 = "#e66415",
         (this.close(), (this.card = !1), (this.z = 0.422), this.pan(0, 0));
       };
       this.maps = () => {
+        if(learningShop(this))return explainLesson(this,shopLesson(this));
         let n = this.s,
           e = n.mapId ?? this.lot.mapId,
           o = this.paper,
@@ -915,6 +916,7 @@ var H4 = "#e66415",
           let n = Kt(this.s);
           (n && this.toast(n, "warn"), this.s.sign || this.refresh());
         }
+        registerFirstShop(this);
         try {
           this.save(JSON.stringify(this.s));
         } catch {
@@ -1204,6 +1206,7 @@ var H4 = "#e66415",
         this.pan((e - this.dx) * (1 - this.z / i), (o - this.dy) * (1 - this.z / i)));
     }
     travelTo(n) {
+      if(learningShop(this))return this.toast("首店开门后即可在新局选择其他地图");
       let e = this.s,
         o = e.mapId ?? this.lot.mapId;
       if (n === o) return this.overview();

@@ -18,6 +18,7 @@ var j4 = (t, n) => K(n) + (t.part ? "/时" : "/月"),
         c = e2(a.seed, a.shop.networkId, a.area, a.mapId);
       const tabs = canPlanOpening(s) ? ["招聘", "排班", "证照", "开业活动"] : ["招聘", "排班"];
       if (i >= tabs.length) i = 0;
+      if (i === 1 && learningShop(r)) s.firstRosterSeen = true;
       l.hours = a6(c.open, c.close);
       if (typeof ensureAutoPlan === "function") ensureAutoPlan(s);
       let h = Math.floor(s.time / 1440) % 7,

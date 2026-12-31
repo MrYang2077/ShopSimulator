@@ -370,7 +370,7 @@ function G8(t) {
     n.icon("coin", 31, 33, 23),
     n.text("\xA5 " + (e.cash / 1e4).toFixed(2) + " 万", 91, 34, 16, X, "center", !0, 93),
     n.hit(11, 13, 133, 40, t.wallet),
-    a(151, 13, 77, 40, "换地图", t.maps, D, "white", 14),
+    a(151, 13, 77, 40, learningShop(t)?"首店课堂":"换地图", t.maps, D, "white", 14),
     a(
       235,
       13,
@@ -476,7 +476,8 @@ function G8(t) {
       (a(15, p + 109, 198, 38, "看店内", () => seeInside(t, o, () => t.locate(o)), D, "white"),
         a(219, p + 109, 198, 38, "＋ 记一笔", () => t.book.memo(o.id), l1, D));
     }
-    let y = t.due.advice();
+    if(learningShop(t))paintLesson(t,p-62,shopLesson(t));
+    let y = learningShop(t)?null:t.due.advice();
     if (
       (y &&
         (n.box(15, p - 37, 402, 34, 11, "#ffedbf", "#bc8340"),
@@ -512,6 +513,8 @@ function G8(t) {
         n.text("进入店铺", 378, tipY + 23, 14, D, "right"),
         n.icon("arrow", 392, tipY + 23, 16, D),
         n.hit(15, tipY, 402, 46, t.workshop.open));
+    } else if(learningShop(t)){
+      paintLesson(t,l-67,shopLesson(t));
     } else if (!t.pickedShop) {
       (n.box(15, tipY, 402, 46, 13, "#fff6de", "#c79a66"),
         n.icon("shop", 37, tipY + 23, 20, D),
@@ -535,7 +538,7 @@ function G8(t) {
         n.hit(15, tipY, 402, 46, () => t.locate(o)));
     }
     r &&
-      l - (t.dy + 422) > 134 &&
+      !learningShop(t) && l - (t.dy + 422) > 134 &&
       n.text("点建筑查周边客源，点橙/紫圆点看铺位", 216, tipY - 18, 13, q, "center", !1);
   }
   t.box(0, l + 3, 432, 90, 14, "#fffaf0", "#654433");

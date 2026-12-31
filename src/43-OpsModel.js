@@ -423,6 +423,7 @@ function opsStartDay(s, lot) {
   ops.billing.lastPayrollAt ??= s.time;
   ops.billing.lastLivingDay ??= Math.floor(s.time / 1440);
   ops.phase = "open";
+  if(s.firstShop==="learning")s.firstShop="complete";
   ops.speed = ops.speed || 1;
   ops.dayOpenAt = s.time;
   ops.dayCloseAt = opsWindow(s, lot).closeMin;

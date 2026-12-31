@@ -509,6 +509,12 @@ var F4 = (t) => JSON.parse(JSON.stringify(t)),
                       13,
                     )
                   : u1(375, U, 45, 34, "收起", () => z(), "white", q, 12));
+            } else if (learningShop(o) && e.length && !d && !h5(i)) {
+              const next = j[0];
+              u1(12, U, 288, 35, next
+                ? "还缺 " + j.length + " 件 · 试摆「" + l2(next)[0] + "」›"
+                : "设备齐了 · 检查通行和站位 ›", next ? () => J(next) : R, l1, D, 14);
+              u1(310, U, 107, 35, "重置布局", C, "white", r1, 13);
             } else
               (this.text(
                 d === 3

@@ -35,11 +35,13 @@ var v6 = (t) => S2(t.seed, t.mapId),
           ]),
         );
       };
+      this.unlocked = false;
       this.occupied = !1;
       this.saves = [];
       this.back = () => {};
       this.fromGame = !1;
       this.newRun = () => {
+        if(!this.unlocked){this.map=0;this.startAt=570;}
         let e = this.p,
           [o, i, s] = C0[this.person],
           r = () =>
@@ -48,6 +50,7 @@ var v6 = (t) => S2(t.seed, t.mapId),
                 a = l && v6(l).id === o5[this.map].id ? v6(l).variant + 1 : 0,
                 c = o5[this.map].id,
                 h = K3(Q4(c, a), c);
+              if(!this.unlocked)h.firstShop="learning";
               ((h.time = h.cityStart = h.startedAt = this.startAt),
                 (h.capital = h.cash = i),
                 (h.person = o),
@@ -81,6 +84,7 @@ var v6 = (t) => S2(t.seed, t.mapId),
         (this.auto = p4(e)),
         (this.occupied = !!e),
         (this.saves = [1, 2, 3].map((o) => p4(this.p.read(o)))),
+        (this.unlocked = this.unlocked || firstShopUnlocked(this.p,[this.auto,...this.saves])),
         (this.screen = "home"),
         (this.p.dirty = !0),
         e && !this.auto && this.p.toast("自动存档无法读取，请检查手动存档", "warn"));
@@ -92,12 +96,13 @@ var v6 = (t) => S2(t.seed, t.mapId),
       let o = this.p;
       this.fromGame = !!e;
       let i = e ? o.s : this.auto;
+      if(e&&i?.firstShop!=="learning")this.unlocked=true;
       ((this.person = Math.max(
         0,
         C0.findIndex((s) => s[0] === (i?.person ?? C0[1][0])),
       )),
         (this.rank = i?.difficulty ?? 1),
-        (this.map = i && playableMaps.some(m => m.id === v6(i).id) ? v6(i).plan : 0),
+        (this.map = this.unlocked && i && playableMaps.some(m => m.id === v6(i).id) ? v6(i).plan : 0),
         (this.startAt = 570),
         (this.back = e
           ? () => {
@@ -292,8 +297,9 @@ var v6 = (t) => S2(t.seed, t.mapId),
         ));
       let g = p + 110 + i;
       (this.text("起步街区", 19, g, 17),
-        this.text("开局后可跨城考察", 409, g, 13, q, "right", !1),
+        this.text(this.unlocked?"开局后可跨城考察":"首店开门后解锁其他街区", 409, g, 13, q, "right", !1),
         playableMaps.forEach(({ title: m, plan }, b) => {
+          const locked=!this.unlocked&&plan!==0;
           let y = b < 3,
             x = 3,
             v = (404 - (x - 1) * 6) / x;
@@ -302,13 +308,14 @@ var v6 = (t) => S2(t.seed, t.mapId),
             g + (y ? 18 : 65),
             v,
             41,
-            m,
+            locked?m+" · 未解锁":m,
             () => {
+              if(locked)return this.p.toast("先在津口老街开门营业，再解锁其他地图");
               (this.map !== plan && (this.startAt = 570), (this.map = plan));
             },
-            this.map === plan ? D : "white",
-            this.map === plan ? "white" : X,
-            15,
+            locked?"#e6dfd1":this.map === plan ? D : "white",
+            locked?"#786f63":this.map === plan ? "white" : X,
+            locked?12:15,
           );
         }),
         [8, 9].includes(o5[this.map].id) &&
@@ -323,8 +330,8 @@ var v6 = (t) => S2(t.seed, t.mapId),
             X,
             14,
           ),
-        this.text(o5[this.map].trait, 20, g + 128, 14, q, "left", !1, 248),
-        this.button(14, g + 153 + i, 404, 50, "开始游戏", this.newRun, D, "white", 19));
+        this.text(this.unlocked?o5[this.map].trait:"首店课堂 · 从找铺到开门，跟着 12 步提示操作", 20, g + 128, 14, q, "left", !1, this.unlocked?248:390),
+        this.button(14, g + 153 + i, 404, 50, this.unlocked?"开始游戏":"去津口老街开第一家店", this.newRun, D, "white", 19));
     }
   };
 

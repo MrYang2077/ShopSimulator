@@ -666,6 +666,9 @@ function openShopScene(page) {
               : [report.blocked[0], () => page.resolve(report.blocked[0])]
             : ["一切就绪，准备开业", page.inspect];
     }
+    if(learningShop(p)){
+      paintLesson(p,q-10,shopLesson(p,report,todo[1]));
+    }else{
     const ctaWarm = (operating && ops.phase === "prep" && !ops.faults.length) || opened;
     const isOpsAlert = operating && (ops.faults.length > 0 || (ops.phase === "open" && !!(opsToday.scheduleAlert || opsToday.lastAlert)));
     panel(13, q, 406, 46, grad(q, 46, ctaWarm ? "#ffcf7d" : "#fff7d9", ctaWarm ? "#f0a053" : "#ffe6af"));
@@ -701,6 +704,7 @@ function openShopScene(page) {
       "left",
     );
     hit(13, q, 406, 46, todo[1]);
+    }
     const dock = operating
       ? [
           ["营运", () => openOpsHub(page, 0), 0],
