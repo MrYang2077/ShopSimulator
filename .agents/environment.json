@@ -1,0 +1,3 @@
+{
+  "install": "node scripts/build.cjs && node scripts/demos.cjs"
+}
