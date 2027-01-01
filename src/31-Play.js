@@ -879,7 +879,6 @@ var H4 = "#e66415",
     }
     frame() {
       const now = Date.now();
-      typeof BGM !== "undefined" && BGM.sync(this);
       if (
         this.overlay?.shopScene &&
         !this.opening.active &&
@@ -1664,7 +1663,6 @@ var H4 = "#e66415",
       });
     }
     tap(n, e) {
-      typeof BGM !== "undefined" && BGM.unlock();
       if (!this.busy) {
         ((this.lastTap = [n, e]), (this.message = void 0));
         for (let o = this.hits.length - 1; o >= 0; o--) {
@@ -1870,7 +1868,6 @@ var H4 = "#e66415",
         M > 0 && s.box(423, k + ((x - k - 40) * P) / M, 4, 40, 2, D));
     }
     draw(n) {
-      typeof BGM !== "undefined" && BGM.sync(this);
       let e = this.ctx,
         o = this.H;
       if (

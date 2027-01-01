@@ -69,7 +69,6 @@ Get-Content -Encoding utf8 -Path src/20-*.js | Select-Object -First 60
 | 装修与视角 | 20-FitEditor 管拖放、旋转、撤销和施工。19-RoomView 保留俯视划区与通行检查。35-ShopGeometry 管三维投影、拾取和家具，36-ShopStreet 管街景、墙面和地板，37-ShopScene 管人物与绘制，38-ShopHome 管店内界面。36 的 `shopDistrict` 读取所在街道、同排铺面和周边地标。室外距离为画面压缩，室内保留真实米制尺寸。 |
 | 招聘与排班 | 21-Team 管招聘、排班、证照和活动，33-CounterService 管不同业态的岗位与兼岗。39-Hourly 管逐小时排班，40-Preparation 管筹备时间表和签约后的街区界面。饮品店可由吧台出品，含热餐的混合菜单仍需相应后厨设施。 |
 | 公共界面 | 09-Paper、16-PrepPage 提供画布控件、分页、滚动和底栏。10-Opening 管开始与续玩，11-Drawer 管弹窗及部分谈价逻辑，25-Calculator 管计算器。31-Play 负责点击、拖动和刷新。 |
-| 背景音乐 | 53-BgmEngine 支持「真实 MP3/OGG 录音优先 + 零底噪 Web Audio 延迟混响兜底」双引擎（`BGM_TRACKS`：`menu`/`street`/`mountain`/`rural`/`ancient`/`mall`/`prep`/`open`/`peak`/`night`），带平滑淡入淡出、高峰 3.5 秒防抖与 `bgm-v1` 偏好持久化（经 `p.read`/`p.write`）；`build.cjs` 自动扫描 `web/audio/*.mp3|ogg` 拷入 `dist/audio/` 并注入 `BGM_AUDIO_FILES`，`scripts/generate-bgm-lyria.mjs` 可一键调用 Google Lyria 4 生成 10 首纯器乐 MP3；31-Play/90-Browser 管同步解锁与后台静音，10/24/38/40/50 提供 `♪音乐` 入口与全曲试听，46 的 `openDaySummary` 标记 `daySummary` 触发夜间钢琴。 |
 
 ## 玩法约定
 

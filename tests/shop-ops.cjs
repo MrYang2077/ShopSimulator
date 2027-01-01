@@ -1232,64 +1232,6 @@ function test() {
     assert(maxEatWait >= 95 * 1250 - 200, "hotpot meal wait should match 95 game minutes, got " + maxEatWait);
   }
 
-  // 5c. 10-scene procedural BGM tracks & scene resolution
-  {
-    assert.deepEqual(BGM_TRACK_ORDER, [
-      "menu",
-      "street",
-      "mountain",
-      "rural",
-      "ancient",
-      "mall",
-      "prep",
-      "open",
-      "peak",
-      "night",
-    ]);
-    for (const id of BGM_TRACK_ORDER) {
-      const tr = BGM_TRACKS[id];
-      assert(tr && tr.bars.length === 8 && tr.bpm >= 60 && tr.bpm <= 130, "valid BGM track " + id);
-      for (const bar of tr.bars) {
-        assert(bar.chord.length >= 3 && Number.isFinite(bgmMidiHz(bar.bass)));
-      }
-    }
-    assert(BGM_TRACKS.peak.bpm > BGM_TRACKS.open.bpm, "peak BGM must be faster than normal open BGM");
-    assert(BGM_TRACKS.night.bpm < BGM_TRACKS.open.bpm, "night BGM must be slower and calmer");
-
-    assert.equal(bgmSceneFor({ opening: { active: true }, s }), "menu");
-    assert.equal(bgmSceneFor({ opening: { active: false }, s: { mapId: 0, time: 600 } }), "street");
-    assert.equal(bgmSceneFor({ opening: { active: false }, s: { mapId: 8, time: 600 } }), "mountain");
-    assert.equal(bgmSceneFor({ opening: { active: false }, s: { mapId: 9, time: 600 } }), "rural");
-    assert.equal(bgmSceneFor({ opening: { active: false }, s: { mapId: 11, time: 600 } }), "ancient");
-    assert.equal(bgmSceneFor({ opening: { active: false }, s: { mapId: 12, time: 600 } }), "mall");
-    assert.equal(bgmSceneFor({ opening: { active: false }, overlay: { mallMap: true }, s: { mapId: 12, sign: true, time: 720 } }), "mall");
-    assert.equal(bgmSceneFor({ opening: { active: false }, overlay: { shopScene: true }, s: { mapId: 0, sign: true, time: 600 } }), "prep");
-
-    const opMock = F4(s);
-    opMock.ops.active = true;
-    opMock.ops.phase = "open";
-    opMock.ops.dayCloseAt = 1320;
-    opMock.ops.today.queueNow = 0;
-    opMock.ops.today.seatedNow = 1;
-    opMock.time = 900; // 15:00 非高峰
-    assert.equal(bgmSceneFor({ opening: { active: false }, overlay: { shopScene: true }, s: opMock, lot }), "open");
-    opMock.time = 740; // 12:20 午市高峰
-    assert.equal(bgmSceneFor({ opening: { active: false }, overlay: { shopScene: true }, s: opMock, lot }), "peak");
-    opMock.time = 900;
-    opMock.ops.today.queueNow = 4; // 排队火爆同样触发高峰配乐
-    assert.equal(bgmSceneFor({ opening: { active: false }, overlay: { shopScene: true }, s: opMock, lot }), "peak");
-    opMock.time = 1330; // 过打烊线进入收尾
-    assert.equal(bgmSceneFor({ opening: { active: false }, overlay: { shopScene: true }, s: opMock, lot }), "night");
-    assert.equal(bgmSceneFor({ opening: { active: false }, overlay: { daySummary: true }, s: opMock, lot }), "night");
-
-    assert.equal(typeof BGM_AUDIO_FILES, "object");
-    assert.equal(typeof BGM.hasAudioFile("menu"), "boolean");
-    BGM.preview("ancient");
-    assert.equal(BGM.previewId, "ancient");
-    BGM.clearPreview({ opening: { active: true } });
-    assert.equal(BGM.previewId, null);
-  }
-
   // 6. Store transfer valuation, listing, buyer reverse haggling, and sale completion
   const val = opsTransferValuation(s, lot);
   assert(val.total >= 3000);

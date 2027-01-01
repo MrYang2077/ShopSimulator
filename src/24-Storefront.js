@@ -393,19 +393,7 @@ function G8(t) {
     : a(369, h, 51, 40, "全区", t.overview),
     a(369, h + 47, 51, 42, "＋", () => t.zoom(t.z * 1.82), "white", X, 23),
     a(369, h + 96, 51, 42, "\u2212", () => t.zoom(t.z / 1.82), "white", X, 23),
-    t.card && a(369, h + 145, 51, 40, "定位", () => t.locate(o), "white", D, 14),
-    typeof openBgmMenu === "function" &&
-      a(
-        367,
-        (r ? t.dy + 160 : 266) + 47,
-        53,
-        36,
-        BGM.enabled ? "♪音乐" : "♪静音",
-        () => openBgmMenu(t),
-        BGM.enabled ? "#fff7e0" : "#e9d7bd",
-        BGM.enabled ? D : q,
-        12,
-      ));
+    t.card && a(369, h + 145, 51, 40, "定位", () => t.locate(o), "white", D, 14));
   let f = [5, 10, 20, 50, 100, 200].find((p) => p * t.z >= 37) || 200,
     d = r ? t.dy + t.z * 1e3 - 37 : i - (t.card ? 309 : 169);
   if (

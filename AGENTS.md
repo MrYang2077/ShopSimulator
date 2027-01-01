@@ -858,3 +858,24 @@ node scripts/project.cjs 记录 "<改动和原因>" "<验证结果、存档影�
   - 更新 scripts/project.cjs
   - 更新 src/53-BgmEngine.js
   - 更新 tests/shop-ops.cjs
+
+### 2027-01-02 00:45:23（北京时间） · 撤回背景音乐功能，恢复接入 BGM 前版本
+
+- 按用户要求完整移除 53-BgmEngine、generate-bgm-lyria.mjs 以及主菜单/街区/店内音乐按钮、音频打包与测试文档变更，全部业务代码与构建脚本恢复至 e86bb1a（接入 BGM 之前状态）；五组 Node 回归测试全部通过，Cocos 与抖音真机未验证。
+- 已构建网页与 Play.ts，生成演示，五组 Node 回归通过，已检查 dist 下五个试玩文件。
+- 与上次记录相比有 15 个文件变化，详见下方。
+  - 更新 docs/guide.md
+  - 更新 docs/handoff.md
+  - 更新 scripts/build.cjs
+  - 删除 scripts/generate-bgm-lyria.mjs
+  - 更新 scripts/project.cjs
+  - 更新 src/10-Opening.js
+  - 更新 src/24-Storefront.js
+  - 更新 src/31-Play.js
+  - 更新 src/38-ShopHome.js
+  - 更新 src/40-Preparation.js
+  - 更新 src/46-OpsPages.js
+  - 更新 src/50-MallMap.js
+  - 删除 src/53-BgmEngine.js
+  - 更新 src/90-Browser.js
+  - 更新 tests/shop-ops.cjs

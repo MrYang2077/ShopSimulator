@@ -447,19 +447,6 @@ function signedDistrict(p) {
   ui.button(362, 163, 56, 38, "−", () => p.zoom(p.z / 1.65));
   ui.button(362, 208, 56, 37, "定位", () => focusShopDistrict(p));
   ui.button(12, Math.max(85, y - 51), 74, 39, "连麦", p.call, l1, D, 14);
-  if (typeof openBgmMenu === "function") {
-    ui.button(
-      92,
-      Math.max(85, y - 51),
-      68,
-      39,
-      BGM.enabled ? "♪ 音乐" : "♪ 静音",
-      () => openBgmMenu(p),
-      BGM.enabled ? "#fff7e0" : "#e9d7bd",
-      BGM.enabled ? D : q,
-      13,
-    );
-  }
   ui.hit(0, y, 432, 172, () => {});
   ui.box(9, y, 414, 96, 18, "#fff5dd", "#976044");
   ui.text(r0(s), 24, y + 24, 18, X, "left", true, 233);
