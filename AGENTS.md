@@ -997,3 +997,12 @@ node scripts/project.cjs 记录 "<改动和原因>" "<验证结果、存档影�
   - 新增 src/53-ShopAudio.js
   - 更新 src/90-Browser.js
   - 更新 tests/shop-ops.cjs
+
+### 2027-01-02 01:44:47（北京时间） · 新增 GitHub Pages 自动构建与发布工作流
+
+- 新增 .github/workflows/deploy-pages.yml，在每次推送 main 或手动触发时自动运行 build.cjs 与 demos.cjs 并将 dist/ 发布至 GitHub Pages（https://mryang2077.github.io/ShopSimulator/）；同步更新 docs/guide.md 与 docs/handoff.md，五组 Node 回归测试全部通过，Cocos 与抖音真机未验证。
+- 已构建网页与 Play.ts，生成演示，五组 Node 回归通过，已检查 dist 下五个试玩文件。
+- 与上次记录相比有 3 个文件变化，详见下方。
+  - 新增 .github/workflows/deploy-pages.yml
+  - 更新 docs/guide.md
+  - 更新 docs/handoff.md

@@ -56,6 +56,8 @@ node tests/shop-ops.cjs
 
 **生成顺序**　`scripts/build.cjs` 将编号脚本拼接进离线网页，并生成 cocos 下的 Play.ts。浏览器输入和存储适配在 `90-Browser.js`。演示入口由 `scripts/demos.cjs` 读取最新 index.html 与 `tests/room-sample.json` 生成。演示脚本依赖浏览器入口中的特定文字，重构启动逻辑后要检查四个演示是否仍能独立打开。
 
+**在线自动部署**　`.github/workflows/deploy-pages.yml` 在每次推送 `main` 时自动执行 `build.cjs` 与 `demos.cjs`，并将 `dist/` 发布到 GitHub Pages（`https://mryang2077.github.io/ShopSimulator/`）。
+
 **只查一处代码**　在工程根目录用 PowerShell 执行类似下面的查询。先取命中行，再读附近几十行。下例只查立体店景和装修。
 
 ```powershell

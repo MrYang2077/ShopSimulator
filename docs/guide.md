@@ -34,6 +34,7 @@
 - dist/shop.html 直达 53㎡ 的青禾小馆。演示局只有内存存档，刷新可还原。午班两名员工在岗，点右上角时钟推进 6 小时就能看到他们下班。
 
 - 「dist/service.html」直接进入青禾小馆的午市，刷新重置。可以转视角看员工做饮品、送餐，点右上角暂停，再点继续。这个入口不会读写正式存档。
+- **在线自动部署（GitHub Pages）**：推送代码到 `main` 分支后，GitHub Actions（`.github/workflows/deploy-pages.yml`）会自动构建 `dist/` 并发布到 https://mryang2077.github.io/ShopSimulator/ （同时支持 `/shop.html`、`/service.html`、`/room.html`、`/demo.html`）。
 
 ## 签约后的立体店面
 

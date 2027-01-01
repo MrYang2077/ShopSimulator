@@ -1,5 +1,6 @@
 {
   ".gitattributes": "3b1f81eda4864e7f6553100a2a8fdc3ae375a5b8b0a5c4a7fbda40d0a936d57d",
+  ".github/workflows/deploy-pages.yml": "bcc09aa5f086a11d6225309aa7bd9e280920a87d99cdc93ccdfe4aafbf89a574",
   ".gitignore": "87e09d6dce1f54aad96c1ce6297dcad5ba014f89bd25f865642b8dcde38052b4",
   "README.md": "8b35b627db02aee980346b1f8180a31bd8d89304cb10796146fbadf20c0a4a7a",
   "cocos/assets/Main.scene": "28fbf784eb60c4c5fdc08d9b6fb047c3ff336b28a60ae1b6bcc4f01d95e21fa7",
@@ -108,8 +109,8 @@
   "cocos/settings/v2/packages/program.json": "d914f9f19ffe02724337936d8c7907798c8666566902b78243eb1aa8da0baedd",
   "cocos/settings/v2/packages/project.json": "86e60258fc615fe023aef88ff8d66f6e8cf0c784fcef5c02d75b08a42b204241",
   "cocos/tsconfig.json": "5ffe00af90397ce139f2599729f899f85e5ec06ff63e896d9de5a095c517d2b7",
-  "docs/guide.md": "61b8991bf4b242128a487e6d5f5a52c35a6e872ecb7d82d121ef4ea4310d36c6",
-  "docs/handoff.md": "96508f6c1fc48c0b0f952fbd337103eb7fc6d079f94fe57ac2133180312cad67",
+  "docs/guide.md": "9c7112eca0d407e5a07af4421941b36d9f94edeb6bc27ec61a13c685c355b802",
+  "docs/handoff.md": "4a3d465150304f4f1215019882676c955255e83ad834a1de5df646544541f566",
   "docs/requirements.xlsx": "047db4e6c7c66f6805c72af3acade5ef32a9fe0340dfed8fcb6ca87699a199dc",
   "docs/screenshots/auto-layouts.png": "a36a1fb43432497f78dbf2573b58e75dd9a628b9faf125317c360e80ab8b740f",
   "docs/screenshots/character-design.png": "f4ff74b17f16ea64686a1054a28c0ad11bcb0c9072d908c8dc2273dbb899577d",
