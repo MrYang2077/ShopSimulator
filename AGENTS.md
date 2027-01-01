@@ -1122,3 +1122,10 @@ node scripts/project.cjs 记录 "<改动和原因>" "<验证结果、存档影�
   - 更新 cocos/assets/resources/audio/walk.mp3
   - 更新 cocos/assets/resources/audio/wok.mp3
   - 更新 src/90-Browser.js
+
+### 2027-01-02 06:20:54（北京时间） · 修复移动端点击画布全屏闪蓝问题
+
+- 为 web/template.html 添加 -webkit-tap-highlight-color:transparent、-webkit-user-select:none 与 -webkit-touch-callout:none，并将 canvas 的 cursor:pointer 限制在支持悬停的桌面设备，消除移动端触摸全屏蓝色高亮闪烁。
+- 已构建网页与 Play.ts，生成演示，五组 Node 回归通过，已检查 dist 下五个试玩文件。
+- 与上次记录相比有 1 个文件变化，详见下方。
+  - 更新 web/template.html
