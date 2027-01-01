@@ -569,6 +569,7 @@ function openShopScene(page) {
       ink,
       13,
     );
+    button(232, 94, 56, 34, "声音", () => p.audio?.settings(), paper, ink, 13);
     button(294, 94, 64, 34, "转视角", () => {
       view = { ...Y0(), pitch: 0.66, spin: ((view.spin || 0) + 1) % 4 };
       if (operating) p.serviceView = { lot: room, spin: view.spin };

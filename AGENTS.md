@@ -35,6 +35,7 @@
 - **营业画面**　37 与 45 共用等距正交投影，人物、家具按纵深绘制。顾客和员工使用 18 的前厅、员工通行网格。人物与排队仅表现营业事件，动画暂停、跳过、读档、换班不能再记一次收入或扣一次食材。顾客排队按单保存耐心，日结的见长队离开和中途弃排已包含在 queueLost。剪彩后团队只保留招聘、排班，隐藏证照和开业活动入口，保留办证记录、已生效优惠与预售。自然打烊由末班人员完成收尾，未成交不计收入，提前快进成交单独标记。营业时达人核查随正常时钟推进。自动补货按目标扣除库存、在途和预付份数，分温区按整包缩量，日结现金含补货实付。库存、配方、采购仍按份，18 的 shopMl 按原料折算每份占用，ee、u3、R4 的容量、已用和到货后占用都用升。勿把占用体积写回存档数量。
 - **人员和时间**　店长在店与实际上班分开判断。员工按到岗、离职和小时排班显示。检查跨午夜、周日到周一、员工休息日和旧排班兼容。茶饮类店铺可兼岗，混合热食品类仍需对应设备。办证和施工可以并行，时间表从实际进度计算。
 - **需求表**　仅在docs/requirements.xlsx维护“一期 选址与签约”和“二期 选品与开业筹备”。按表开发时先核对条目，完成并验证后标记原行，日志写明工作表和编号。保留现有格式和公式，不把计划或部分完成写成已完成。历史表仅在本机旧版备份内。
+- **声音**　原声音轨放在 `cocos/assets/resources/audio`，保留同名 .meta。共享混音与设置见 53-ShopAudio，浏览器经 build 内嵌，小游戏经 Qinghe 加载。音量偏好使用独立键 `street-v10-audio-v1`，不要把播放状态写进经营存档。
 - **兼容性**　主工程是本机恢复版，编号 JS 共用作用域。改 `src` 源码或模板，构建会覆盖 `dist/*.html` 中的试玩文件和 `cocos/assets/scripts/Play.ts`。测试以演示或隔离浏览器进行。网页验证、Cocos 构建、抖音真机结果分开说明。
 
 ## 快速定位
@@ -877,5 +878,122 @@ node scripts/project.cjs 记录 "<改动和原因>" "<验证结果、存档影�
   - 更新 src/46-OpsPages.js
   - 更新 src/50-MallMap.js
   - 删除 src/53-BgmEngine.js
+  - 更新 src/90-Browser.js
+  - 更新 tests/shop-ops.cjs
+
+### 2027-01-02 01:08:49（北京时间） · 加入十首原创场景配乐和分轨音效
+
+- 使用 Sound 原创音频，接入地图、天气、装修招聘、剪彩、客流、烹饪、收银、外卖、评价与日结。主菜单、账本和店内可分别关音乐、环境及提示音，独立偏好不改经营存档。网页单页内嵌 45 个 MP3，Creator 按需加载。隔离 Chromium 实测全部解码、音乐单关与刷新保留、静音、恢复默认、调音不触发自动存档、三倍速营业与切后台停声。通过 Creator 3.8.8 声明的严格类型检查，未做编辑器打包或抖音真机验证。更新说明、交接和营业回归，未改需求表，Cloud Run 待手动同步。
+- 已构建网页与 Play.ts，生成演示，五组 Node 回归通过，已检查 dist 下五个试玩文件。
+- 与上次记录相比有 111 个文件变化，详见下方。
+  - 更新 .gitattributes
+  - 新增 cocos/assets/resources.meta
+  - 新增 cocos/assets/resources/audio.meta
+  - 新增 cocos/assets/resources/audio/alert.mp3
+  - 新增 cocos/assets/resources/audio/alert.mp3.meta
+  - 新增 cocos/assets/resources/audio/arrive.mp3
+  - 新增 cocos/assets/resources/audio/arrive.mp3.meta
+  - 新增 cocos/assets/resources/audio/bad.mp3
+  - 新增 cocos/assets/resources/audio/bad.mp3.meta
+  - 新增 cocos/assets/resources/audio/bike.mp3
+  - 新增 cocos/assets/resources/audio/bike.mp3.meta
+  - 新增 cocos/assets/resources/audio/birds.mp3
+  - 新增 cocos/assets/resources/audio/birds.mp3.meta
+  - 新增 cocos/assets/resources/audio/boil.mp3
+  - 新增 cocos/assets/resources/audio/boil.mp3.meta
+  - 新增 cocos/assets/resources/audio/car.mp3
+  - 新增 cocos/assets/resources/audio/car.mp3.meta
+  - 新增 cocos/assets/resources/audio/cash.mp3
+  - 新增 cocos/assets/resources/audio/cash.mp3.meta
+  - 新增 cocos/assets/resources/audio/click.mp3
+  - 新增 cocos/assets/resources/audio/click.mp3.meta
+  - 新增 cocos/assets/resources/audio/coffee.mp3
+  - 新增 cocos/assets/resources/audio/coffee.mp3.meta
+  - 新增 cocos/assets/resources/audio/crowd.mp3
+  - 新增 cocos/assets/resources/audio/crowd.mp3.meta
+  - 新增 cocos/assets/resources/audio/dishes.mp3
+  - 新增 cocos/assets/resources/audio/dishes.mp3.meta
+  - 新增 cocos/assets/resources/audio/door.mp3
+  - 新增 cocos/assets/resources/audio/door.mp3.meta
+  - 新增 cocos/assets/resources/audio/farm.mp3
+  - 新增 cocos/assets/resources/audio/farm.mp3.meta
+  - 新增 cocos/assets/resources/audio/fry.mp3
+  - 新增 cocos/assets/resources/audio/fry.mp3.meta
+  - 新增 cocos/assets/resources/audio/good.mp3
+  - 新增 cocos/assets/resources/audio/good.mp3.meta
+  - 新增 cocos/assets/resources/audio/grill.mp3
+  - 新增 cocos/assets/resources/audio/grill.mp3.meta
+  - 新增 cocos/assets/resources/audio/hill.mp3
+  - 新增 cocos/assets/resources/audio/hill.mp3.meta
+  - 新增 cocos/assets/resources/audio/hire.mp3
+  - 新增 cocos/assets/resources/audio/hire.mp3.meta
+  - 新增 cocos/assets/resources/audio/launch.mp3
+  - 新增 cocos/assets/resources/audio/launch.mp3.meta
+  - 新增 cocos/assets/resources/audio/ledger.mp3
+  - 新增 cocos/assets/resources/audio/ledger.mp3.meta
+  - 新增 cocos/assets/resources/audio/metro.mp3
+  - 新增 cocos/assets/resources/audio/metro.mp3.meta
+  - 新增 cocos/assets/resources/audio/night.mp3
+  - 新增 cocos/assets/resources/audio/night.mp3.meta
+  - 新增 cocos/assets/resources/audio/open.mp3
+  - 新增 cocos/assets/resources/audio/open.mp3.meta
+  - 新增 cocos/assets/resources/audio/order.mp3
+  - 新增 cocos/assets/resources/audio/order.mp3.meta
+  - 新增 cocos/assets/resources/audio/page.mp3
+  - 新增 cocos/assets/resources/audio/page.mp3.meta
+  - 新增 cocos/assets/resources/audio/pay.mp3
+  - 新增 cocos/assets/resources/audio/pay.mp3.meta
+  - 新增 cocos/assets/resources/audio/place.mp3
+  - 新增 cocos/assets/resources/audio/place.mp3.meta
+  - 新增 cocos/assets/resources/audio/popup.mp3
+  - 新增 cocos/assets/resources/audio/popup.mp3.meta
+  - 新增 cocos/assets/resources/audio/prep.mp3
+  - 新增 cocos/assets/resources/audio/prep.mp3.meta
+  - 新增 cocos/assets/resources/audio/prize.mp3
+  - 新增 cocos/assets/resources/audio/prize.mp3.meta
+  - 新增 cocos/assets/resources/audio/qr.mp3
+  - 新增 cocos/assets/resources/audio/qr.mp3.meta
+  - 新增 cocos/assets/resources/audio/rain.mp3
+  - 新增 cocos/assets/resources/audio/rain.mp3.meta
+  - 新增 cocos/assets/resources/audio/remove.mp3
+  - 新增 cocos/assets/resources/audio/remove.mp3.meta
+  - 新增 cocos/assets/resources/audio/rotate.mp3
+  - 新增 cocos/assets/resources/audio/rotate.mp3.meta
+  - 新增 cocos/assets/resources/audio/rush.mp3
+  - 新增 cocos/assets/resources/audio/rush.mp3.meta
+  - 新增 cocos/assets/resources/audio/scooter.mp3
+  - 新增 cocos/assets/resources/audio/scooter.mp3.meta
+  - 新增 cocos/assets/resources/audio/seal.mp3
+  - 新增 cocos/assets/resources/audio/seal.mp3.meta
+  - 新增 cocos/assets/resources/audio/sign.mp3
+  - 新增 cocos/assets/resources/audio/sign.mp3.meta
+  - 新增 cocos/assets/resources/audio/street.mp3
+  - 新增 cocos/assets/resources/audio/street.mp3.meta
+  - 新增 cocos/assets/resources/audio/summer.mp3
+  - 新增 cocos/assets/resources/audio/summer.mp3.meta
+  - 新增 cocos/assets/resources/audio/title.mp3
+  - 新增 cocos/assets/resources/audio/title.mp3.meta
+  - 新增 cocos/assets/resources/audio/town.mp3
+  - 新增 cocos/assets/resources/audio/town.mp3.meta
+  - 新增 cocos/assets/resources/audio/walk.mp3
+  - 新增 cocos/assets/resources/audio/walk.mp3.meta
+  - 新增 cocos/assets/resources/audio/wok.mp3
+  - 新增 cocos/assets/resources/audio/wok.mp3.meta
+  - 更新 cocos/assets/scripts/Qinghe.ts
+  - 更新 docs/guide.md
+  - 更新 docs/handoff.md
+  - 更新 scripts/build.cjs
+  - 更新 scripts/project.cjs
+  - 更新 src/10-Opening.js
+  - 更新 src/11-Drawer.js
+  - 更新 src/20-FitEditor.js
+  - 更新 src/21-Team.js
+  - 更新 src/23-Workshop.js
+  - 更新 src/31-Play.js
+  - 更新 src/38-ShopHome.js
+  - 更新 src/44-OpsEvents.js
+  - 更新 src/45-OpsLive.js
+  - 更新 src/46-OpsPages.js
+  - 新增 src/53-ShopAudio.js
   - 更新 src/90-Browser.js
   - 更新 tests/shop-ops.cjs

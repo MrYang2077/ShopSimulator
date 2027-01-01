@@ -1,21 +1,73 @@
 var M5 = document.querySelector("canvas"),
   qo = M5.getContext("2d"),
-  Ke,
   origTitle = document.title;
-function Uo() {
-  try {
-    let t = Ke || (Ke = new AudioContext());
-    if (t.state === "suspended") t.resume?.().catch?.(() => {});
-    let n = t.createOscillator(),
-      e = t.createGain();
-    ((n.frequency.value = 560),
-      (e.gain.value = 0.04),
-      e.gain.exponentialRampToValueAtTime(1e-4, t.currentTime + 0.09),
-      n.connect(e),
-      e.connect(t.destination),
-      n.start(),
-      n.stop(t.currentTime + 0.1));
-  } catch {}
+
+// 初次触摸才创建上下文和解码。只缓存最近用过的长音轨，避免切地图后常驻全部 PCM。
+function browserPlayer() {
+  const bank = /* SHOP_BANK */{};
+  const cache = new Map(), failed = new Set();
+  let ctx;
+  function load(name, loop) {
+    const key = bank[name];
+    if (!cache.has(name)) {
+      const bytes = Uint8Array.from(atob(key), c => c.charCodeAt(0));
+      const audio = new Promise((resolve, reject) => ctx.decodeAudioData(bytes.buffer, resolve, reject));
+      cache.set(name, { audio, loop });
+    }
+    const entry = cache.get(name);
+    cache.delete(name);
+    cache.set(name, entry);
+    if (loop) {
+      const tracks = [...cache].filter(([, v]) => v.loop);
+      if (tracks.length > 5) cache.delete(tracks[0][0]);
+    }
+    return entry.audio;
+  }
+  return {
+    unlock() {
+      try {
+        if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+        if (ctx.state !== "running") ctx.resume().catch(() => {});
+      } catch {}
+    },
+    start(name, loop, volume, ended) {
+      if (!ctx || !bank[name] || failed.has(name)) return;
+      let source, gain, stopped = false;
+      function stop() {
+        if (stopped) return;
+        stopped = true;
+        if (source) {
+          source.onended = null;
+          try { source.stop(); } catch {}
+          source.disconnect();
+          gain.disconnect();
+        }
+      }
+      load(name, loop).then(buffer => {
+        if (stopped) return;
+        source = ctx.createBufferSource();
+        gain = ctx.createGain();
+        source.buffer = buffer;
+        source.loop = loop;
+        gain.gain.value = volume;
+        source.connect(gain);
+        gain.connect(ctx.destination);
+        source.onended = () => { stop(); ended(); };
+        source.start();
+      }).catch(() => {
+        failed.add(name);
+        stop();
+        ended();
+      });
+      return {
+        gain(value) {
+          volume = value;
+          if (gain) gain.gain.setTargetAtTime(value, ctx.currentTime, .025);
+        },
+        stop,
+      };
+    },
+  };
 }
 // DEMO_STORAGE_START
 function Ye(t = 0) {
@@ -60,15 +112,21 @@ function $e(t, n) {
       let a = t.busy;
       (t.frame(), a && !t.busy && (n.clear(), (i = performance.now())), requestAnimationFrame(l));
     };
-  let t = new Play(qo, (a) => $e(0, a), "", Uo, !0);
+  let t = new Play(qo, (a) => $e(0, a), "", undefined, !0);
   // DEMO_BOOT_START
   ((t.read = Ye), (t.write = $e), t.opening.home(Ye()));
   // DEMO_BOOT_END
+  const audio = t.attachAudio(browserPlayer());
+  audio.hide(document.hidden);
+  document.addEventListener("visibilitychange", () => audio.hide(document.hidden));
+  window.addEventListener("pagehide", () => audio.hide(true));
+  window.addEventListener("pageshow", () => audio.hide(document.hidden));
   let n = new Map(),
     e = 0,
     i = 0;
   ((M5.onpointerdown = (a) => {
     if (t.busy || a.timeStamp < i) return;
+    audio.unlock();
     M5.setPointerCapture(a.pointerId);
     let [c, h] = o(a);
     (n.size ? t.pressEnd() : t.pressStart(c, h) || t.calc.down(c, h),
@@ -92,6 +150,7 @@ function $e(t, n) {
       n.set(a.pointerId, [h, f]);
     }),
     (M5.onpointerup = (a) => {
+      audio.unlock();
       t.calc.drag = !1;
       if (n.delete(a.pointerId) && !t.pressEnd() && e <= 5) {
         let [c, h] = o(a);
@@ -122,6 +181,7 @@ function $e(t, n) {
         t.zoom(t.z * Math.exp(-0.0015 * a.deltaY), c, h);
     }),
     window.addEventListener("keydown", (a) => {
+      audio.unlock();
       if (t.busy) return;
       if (a.key === "Escape" && t.drawer.active && !t.drawer.locked && !t.calc.open && a.target === document.body) {
         t.drawer.dismiss();

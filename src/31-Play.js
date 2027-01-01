@@ -101,6 +101,7 @@ var H4 = "#e66415",
           ["创业借款与还款", () => this.bank()],
           ["回本试算", () => this.drawer.worksheet()],
           ...(n.sign && !n.done ? [["退租结算", this.due.release]] : []),
+          ["声音设置", () => this.audio?.settings()],
           ["存档管理", this.slots],
           ["重新开局", this.restart],
           ["回到主菜单", this.title],
@@ -759,6 +760,7 @@ var H4 = "#e66415",
               );
             st(n)
               ? (lockHandover(n, this.lot),
+                this.audio?.cue("sign"),
                 this.field.commit({
                   label: this.lot.title,
                   topic: "签约",
@@ -781,6 +783,10 @@ var H4 = "#e66415",
       };
       this.menu = () => this.kitchen.open();
       ((this.s = K3()), s || ((this.s = p4(o) ?? this.s), migrateShopLayout(this.s), this.reset()));
+    }
+    attachAudio(player) {
+      this.audio = new ShopAudio(this, player);
+      return this.audio;
     }
     popup(n, e, ...o) {
       this.drawer.present(n, e, o);
@@ -879,6 +885,7 @@ var H4 = "#e66415",
     }
     frame() {
       const now = Date.now();
+      this.audio?.mix(now);
       if (
         this.overlay?.shopScene &&
         !this.opening.active &&
@@ -996,6 +1003,7 @@ var H4 = "#e66415",
       );
     }
     load(n) {
+      this.audio?.stopEffects();
       migrateShopLayout(n);
       (this.opening.leave(),
         (this.s = n),
@@ -1668,10 +1676,11 @@ var H4 = "#e66415",
         for (let o = this.hits.length - 1; o >= 0; o--) {
           let [i, s, r, l, a, c] = this.hits[o];
           if (n >= i && n <= i + r && e >= s && e <= s + l && (!c || c(n, e))) {
-            this.sound();
             let h = this.s.time;
-            (a(),
-              !this.busy &&
+            let settingsOnly = false;
+            if (this.audio) settingsOnly = this.audio.tap(a);
+            else { this.sound?.(); a(); }
+            (!settingsOnly && !this.busy &&
                 !this.opening.active &&
                 (this.interactive &&
                 !this.s.done &&

@@ -243,7 +243,7 @@ var gt = "#fff5df",
         ((e.hits = []),
           e.box(0, 0, 432, e.H, 0, o.bottom ? "#331b1038" : "#331b107f"),
           this.hit(0, 0, 432, e.H, o.locked ? () => {} : this.dismiss),
-          o.order ? this.payment(o, o.order) : this.details(o));
+          o.audio ? o.audio.draw(this) : o.order ? this.payment(o, o.order) : this.details(o));
     }
     details(e) {
       let o = this.p,

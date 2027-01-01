@@ -37,6 +37,7 @@ function maybeTriggerOpsEvent(p) {
   if (progress < 0.28 || progress > 0.78) return false;
 
   ops.today.eventFired = true;
+  p.audio?.cue("alert", .55);
   const seed = Math.abs((s.seed || 1) * 41 + ops.day * 73 + (s.mapId || 0) * 17);
   ops.market.nextEventDay = ops.day + 2 + (seed % 3); // every 2–4 days
   const prevSpeed = ops.speed;

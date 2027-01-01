@@ -272,6 +272,7 @@ var j4 = (t, n) => K(n) + (t.part ? "/时" : "/月"),
         this.footer("回到店内", s, "去排班", () => i(1)));
     }
     joined(e) {
+      this.p.audio?.cue("hire");
       const replanned = typeof ensureAutoPlan === "function" && ensureAutoPlan(this.s);
       (q1(
         this.s,

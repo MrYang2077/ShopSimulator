@@ -11,7 +11,14 @@ const entry = "90-Browser.js";
 if (!files.includes(entry) || files.length < 32) throw Error("缺少源文件");
 const section = f => "// " + f + "\n" + read("src/" + f) + "\n";
 const core = files.filter(f=>f!==entry).map(section).join("\n");
-const bundle = '"use strict";\n(()=>{\n' + core + section(entry) + '})();';
+// 同一套录音供 Creator 按需加载，网页则内嵌到单文件中。
+const audioDir = path.join(root, "cocos/assets/resources/audio");
+const bank = {};
+for (const name of fs.readdirSync(audioDir).filter(name => name.endsWith(".mp3")).sort()) {
+  bank[path.basename(name, ".mp3")] = fs.readFileSync(path.join(audioDir, name)).toString("base64");
+}
+const browser = section(entry).replace("/* SHOP_BANK */{}", () => JSON.stringify(bank));
+const bundle = '"use strict";\n(()=>{\n' + core + browser + '})();';
 new vm.Script(bundle);
 if (/<\/script/i.test(bundle)) throw Error("脚本中含 HTML 结束标签");
 const page = read("web/template.html").replace("<!-- GAME -->", () => "<script>" + bundle + "</script>");

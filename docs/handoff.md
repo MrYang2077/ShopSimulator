@@ -22,6 +22,14 @@
 
 22 的 pantryChoice 标记弹窗选项，11 对长文案也绘制高亮。筹备期用 provisions.purchase 保存偏好，营业期沿用 ops.autoRestock。18 的 pantryWriteOff 处理已到货现货。provisions.discardHours 缺省 0（到期），6 或 12 提前报损，-1 仅打烊清理。lastDiscard 记录最近处理，pendingLoss 只在日结结转一次。y2、营业推进和开门检查均执行规则。打烊先处理下次开门时不可用的存量，再托管下单。预付份数保留原有效期，不计入现货报损。
 
+## 场景配乐和音效
+
+45 个 MP3 均由 Sound 生成原创音频后剪辑、调音。10 首配乐按小节循环，另有 5 条环境循环和 30 个短音效。音源与 Creator 元数据在 `cocos/assets/resources/audio`。改音源时保留同名 .meta 的 UUID。构建脚本只给网页内嵌音频，Creator 入口 `Qinghe.ts` 通过 resources 和 AudioSource 播放。Cloud Run 静态单页无需新增文件或接口。
+
+`53-ShopAudio.js` 选择曲目、限频、混音并绘制音量设置。午晚高峰按游戏时钟 11–14 点和 17–20 点，正式经营 21 点至次日 6 点及日结页使用夜曲。店内人声按已入店顾客及同桌人数变化。制作、收款和进门音在 `45-OpsLive.js` 的实际动作处触发。切后台停声，首次交互后播放。音量使用 `street-v10-audio-v1`，独立于经营存档，演示沿用临时存储。
+
+验证时检查主菜单、账本、店铺三个入口，单关音乐后刷新，三倍速观察拼单和收款，后台切换后检查重复播放。Node 的资源完整性和混音回归在 `tests/shop-ops.cjs`。Creator 构建及抖音真机还要检查首包大小、首触播放、循环接缝和后台恢复。
+
 ## 开发与试玩
 
 改 src 下编号 JS，按文件名顺序拼接，共享作用域，新增函数避免重名。勿直接改生成的 dist/index.html、cocos/assets/scripts/Play.ts。工程根目录使用 Node.js 20。改源码后先构建，再按需生成演示和运行测试。

@@ -7,7 +7,98 @@ const source = fs
 const sample = JSON.parse(fs.readFileSync(path.join(__dirname, "room-sample.json"), "utf8"));
 new Function("assert", "sample", source + "\n(" + test.toString() + ")()")(assert, sample);
 
+// 单页试玩包含全部录音，Creator 的共享逻辑不嵌第二份。
+const bankDir = path.join(__dirname, "../cocos/assets/resources/audio");
+const html = fs.readFileSync(path.join(__dirname, "../dist/index.html"), "utf8");
+const assets = fs.readdirSync(bankDir).filter(file => file.endsWith(".mp3"));
+for (const name of ("title walk hill farm town metro prep open rush night street rain birds summer crowd " +
+  "car bike scooter door coffee seal wok fry boil grill dishes click popup page sign pay place rotate remove " +
+  "hire arrive launch cash qr order good bad alert ledger prize").split(" "))
+  assert(assets.includes(name + ".mp3"), name);
+for (const file of assets) {
+  const data = fs.readFileSync(path.join(bankDir, file)).toString("base64");
+  assert(data && html.includes('"' + path.basename(file, ".mp3") + '":"' + data + '"'), file);
+  assert(!source.includes(data));
+}
+
 function test() {
+  // 独立声音偏好、跨地图切换和三倍速节流不依赖音频设备。
+  {
+    const slots = {}, heard = [], active = new Set();
+    const player = {
+      start(name, loop, volume, ended) {
+        heard.push(name);
+        const voice = { name, volume, gain(value) { this.volume = value; }, stop() { active.delete(this); }, ended };
+        active.add(voice);
+        return voice;
+      },
+    };
+    const game = new Play();
+    game.read = key => slots[key];
+    game.write = (key, data) => { slots[key] = data; };
+    game.opening.home("");
+    const sound = game.attachAudio(player);
+    let now = Date.now();
+    const advance = () => { for (let i=0; i<25; i++) sound.mix(now += 60); };
+    advance();
+    assert.equal(active.size, 0);
+    sound.unlock();
+    advance();
+    assert.equal(sound.track(), "title");
+    assert.equal(active.size, 1);
+    game.opening.leave();
+    for (const [id, name] of [[0,"walk"],[8,"hill"],[9,"farm"],[10,"walk"],[11,"town"],[12,"metro"]]) {
+      game.s.mapId = id;
+      advance();
+      assert.equal(sound.track(), name);
+      assert.deepEqual([...sound.loops.keys()].filter(k=>shopTracks[k]), [name]);
+    }
+    game.overlay = { shopScene: true };
+    game.s.sign = true;
+    game.s.time = 630;
+    game.s.ops = { active:true, phase:"prep", speed:1 };
+    assert.equal(sound.track(), "prep");
+    game.s.ops.phase = "open";
+    assert.equal(sound.track(), "open");
+    game.s.time = 720;
+    assert.equal(sound.track(), "rush");
+    game.opsLive = { actors:[{kind:"customer",seg:2,insideStart:2}] };
+    advance();
+    const few = sound.loops.get("crowd").value;
+    game.opsLive.actors[0].party = [{}, {}, {}];
+    advance();
+    assert(sound.loops.get("crowd").value > few);
+    game.s.time = 1320;
+    assert.equal(sound.track(), "night");
+    const state = JSON.stringify(game.s);
+    sound.settings();
+    assert.equal(sound.tap(() => sound.change({ music:0 })), true);
+    game.drawer.dismiss();
+    assert(![...active].some(v=>shopTracks[v.name]));
+    advance();
+    assert(![...active].some(v=>shopTracks[v.name]));
+    sound.cue("cash");
+    sound.cue("cash");
+    assert.equal(heard.filter(k=>k==="cash").length,1);
+    sound.kitchen(0);
+    assert(heard.includes("seal"));
+    sound.change({ambience:0});
+    advance();
+    assert(![...active].some(v=>v.name==="seal" || v.name==="crowd"));
+    assert.deepEqual(Object.keys(slots), ["audio-v1"]);
+    assert.equal(new ShopAudio(game,player).levels.music, 0);
+    assert.equal(JSON.stringify(game.s), state);
+    sound.hide(true);
+    advance();
+    assert.equal(active.size,0);
+    sound.hide(false);
+    sound.change(shopLevels);
+    advance();
+    assert(sound.loops.has("night"));
+    slots["audio-v1"] = "{";
+    assert.deepEqual(new ShopAudio(game,player).levels,shopLevels);
+  }
+
   // 大铺经营从商场签约状态进入筹备，经过真实建造、进货和营业时钟。
   for (const mode of ["buffet","banquet"]) {
     const p=new Play(),s=K3(Q4(12),12);
@@ -718,10 +809,13 @@ function test() {
   assert.equal(liveSettle.cash, lsCash0, "cash must not increase before customer settles");
   const oneEv = ticketEvents[0];
   const lsScene = new OpsLive({ s: liveSettle, lot, overlay: { shopScene: true }, opening: {}, drawer: {}, calc: {}, dirty: false });
+  const sounds = [];
+  lsScene.p.audio = { cue: name => sounds.push(name), kitchen: () => {} };
   lsScene.flow = lsFlow;
   lsScene.syncCrew(liveSettle, T3(lot), liveSettle.room.built);
   lsScene.spawnActors(T3(lot), liveSettle.room.built, lsFlow, [oneEv]);
   assert.equal(lsScene.actors.length, 1);
+  assert(!sounds.some(k => k === "cash" || k === "qr"));
   for (let step = 0; step < 900 && !lsScene.actors[0]?.settled && lsScene.actors.length; step++) {
     lsScene.moveVisitors(50);
     lsScene.runService(liveSettle, liveSettle.room.built, 50);
@@ -729,6 +823,7 @@ function test() {
   assert.equal(liveSettle.ops.today.dineOrders + liveSettle.ops.today.takeoutOrders + liveSettle.ops.today.deliveryOrders, 1, "exactly one order should settle when customer completes transaction");
   assert(liveSettle.cash > lsCash0 || liveSettle.ops.today.presaleRedeemed > 0, "cash should tick up live on single-order settlement");
   assert.equal(opsSettlePendingTicket(liveSettle, lot, oneEv.ticket.id, liveSettle.room.built), null, "re-settling same ticket must be a no-op");
+  assert.equal(sounds.filter(k => k === "cash" || k === "qr").length, 1);
   const cashAfterOne = liveSettle.cash;
   const closeLiveRec = opsCloseDay(liveSettle, lot);
   assert.equal(liveSettle.ops.today.pendingTickets.length, 0);

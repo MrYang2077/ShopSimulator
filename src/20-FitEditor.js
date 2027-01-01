@@ -95,11 +95,13 @@ var F4 = (t) => JSON.parse(JSON.stringify(t)),
           if (Q) {
             let a1 = L5(r, Q.rest, Q.door);
             if (a1) return $(a1);
+            o.audio?.cue("place");
             (Q.rest.pieces.push(Q.door), Z(Q.rest), (p = Q.rest.pieces.length - 1));
             return;
           }
           let e1 = L5(r, T(), L, G);
           if (e1) return $(e1);
+          o.audio?.cue(G >= 0 && T().pieces[G]?.turn !== L.turn ? "rotate" : "place");
           let o1 = F4(T());
           (G === -1 ? o1.pieces.push(L) : (o1.pieces[G] = L),
             Z(o1),
@@ -107,6 +109,7 @@ var F4 = (t) => JSON.parse(JSON.stringify(t)),
         },
         previewPiece = (candidate, index = -1) => {
           if (O()) return;
+          if (w && w.turn !== candidate.turn) o.audio?.cue("rotate");
           const raw = candidate;
           if (y && isServiceTop(candidate.id)) candidate = T8(r, T(), candidate, index, 0.13);
           v = candidate !== raw;
@@ -493,6 +496,7 @@ ${L.total < 0 ? "净返还" : "合计"} ` +
                     if (w) return z();
                     let c1 = F4(L);
                     let removed = c1.pieces.splice(p, 1)[0];
+                    if (removed) o.audio?.cue("remove");
                     if (removed?.id === "door") {
                       let ax = removed.turn % 2 ? "y" : "x",
                         ot2 = ax === "x" ? "y" : "x",

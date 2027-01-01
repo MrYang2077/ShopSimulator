@@ -1,6 +1,11 @@
 import {
   _decorator,
   Component,
+  AudioSource,
+  AudioClip,
+  resources,
+  game,
+  Game,
   Sprite,
   SpriteFrame,
   Texture2D,
@@ -18,8 +23,8 @@ const { ccclass } = _decorator;
 type Runtime = InstanceType<typeof Play> & {
   H: number;
   z: number;
-  read: (i: number) => string;
-  write: (i: number, data: string) => void;
+  read: (i: number | string) => string;
+  write: (i: number | string, data: string) => void;
   opening: { active: boolean; home(data: string): void };
   calc: { open: boolean; down(x: number, y: number): void };
   drawer: { active: boolean; scroll(y: number): boolean };
@@ -29,10 +34,63 @@ type Runtime = InstanceType<typeof Play> & {
   overlay?: unknown;
 };
 
+// 每个声部拥有独立节点。读档、静音、退后台后，仍在加载的资源不能补播。
+function cocosPlayer(parent: Node) {
+  const failed = new Set<string>();
+  return {
+    start(name: string, loop: boolean, volume: number, ended: () => void) {
+      if (failed.has(name)) return;
+      let voice: Node | undefined;
+      let source: AudioSource | undefined;
+      let stopped = false;
+      function stop() {
+        if (stopped) return;
+        stopped = true;
+        if (voice?.isValid) {
+          voice.off(AudioSource.EventType.ENDED, finish);
+          source?.stop();
+          voice.destroy();
+        }
+      }
+      function finish() {
+        stop();
+        ended();
+      }
+      resources.load("audio/" + name, AudioClip, (err, clip) => {
+        if (stopped || !parent.isValid) return;
+        if (err || !clip) {
+          failed.add(name);
+          finish();
+          return;
+        }
+        voice = new Node("audio-" + name);
+        parent.addChild(voice);
+        source = voice.addComponent(AudioSource);
+        source.playOnAwake = false;
+        source.clip = clip;
+        source.loop = loop;
+        source.volume = volume;
+        voice.on(AudioSource.EventType.ENDED, finish);
+        source.play();
+      });
+      return {
+        gain(value: number) {
+          volume = value;
+          if (source) source.volume = value;
+        },
+        stop,
+      };
+    },
+  };
+}
+
 // 新适配层。保留旧场景的脚本引用，用恢复版的帧、按压和滚动接口。
 @ccclass("Qinghe")
 export class Qinghe extends Component {
   private game?: Runtime;
+  private sound?: ReturnType<Runtime["attachAudio"]>;
+  private hideSound() { this.sound?.hide(true); }
+  private showSound() { this.sound?.hide(false); }
   private tex?: Texture2D;
   private canvas!: HTMLCanvasElement;
   private elapsed = 0;
@@ -47,14 +105,14 @@ export class Qinghe extends Component {
         : document.createElement("canvas"));
     canvas.width = 864;
     canvas.height = 1536;
-    const read = (i: number) => {
+    const read = (i: number | string) => {
       try {
         return sys.localStorage.getItem("street-v10-" + i) || "";
       } catch {
         return "";
       }
     };
-    const write = (i: number, data: string) => {
+    const write = (i: number | string, data: string) => {
       try {
         sys.localStorage.setItem("street-v10-" + i, data);
       } catch {}
@@ -70,6 +128,9 @@ export class Qinghe extends Component {
     p.read = read;
     p.write = write;
     p.opening.home(read(0));
+    this.sound = p.attachAudio(cocosPlayer(this.node));
+    game.on(Game.EVENT_HIDE, this.hideSound, this);
+    game.on(Game.EVENT_SHOW, this.showSound, this);
     p.draw(0);
     const tex = (this.tex = new Texture2D());
     tex.reset({
@@ -94,6 +155,7 @@ export class Qinghe extends Component {
       return { x: a.x - size.width / 2 + 216, y: 384 + size.height / 2 - a.y };
     };
     node.on(type.TOUCH_START, (e: EventTouch) => {
+      this.sound?.unlock();
       if (p.busy) return;
       const a = point(e);
       this.active.add(e.getID() ?? 0);
@@ -161,6 +223,9 @@ export class Qinghe extends Component {
     if (this.game.frame()) this.tex.uploadData(this.canvas);
   }
   onDestroy() {
+    game.off(Game.EVENT_HIDE, this.hideSound, this);
+    game.off(Game.EVENT_SHOW, this.showSound, this);
+    this.hideSound();
     this.tex?.destroy();
   }
 }

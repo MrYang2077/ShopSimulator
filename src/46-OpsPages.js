@@ -497,6 +497,8 @@ function openDaySummary(page, record, back = page.open) {
       D,
     );
   });
+  p.overlay.daySummary = true;
+  p.audio?.cue("ledger");
 }
 
 function openStoreManageHub(page, tab = 0, back = page.open) {
