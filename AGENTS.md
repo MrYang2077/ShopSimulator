@@ -845,3 +845,16 @@ node scripts/project.cjs 记录 "<改动和原因>" "<验证结果、存档影�
   - 新增 src/53-BgmEngine.js
   - 更新 src/90-Browser.js
   - 更新 tests/shop-ops.cjs
+
+### 2027-01-02 00:39:42（北京时间） · 消除合成 BGM 杂音并支持 Lyria 4 真实 MP3/OGG 配乐替换
+
+- 移除 53-BgmEngine 中的白噪脉冲混响与白噪鼓刷/气息，改用纯净低通双延迟空间混响彻底消除底噪；新增 HTMLAudioElement 真实 MP3/OGG 录音配乐双轨淡入淡出播放与自动兜底；build.cjs 自动扫描 web/audio/ 打包至 dist/audio/ 并注入 BGM_AUDIO_FILES，project.cjs 支持音频二进制哈希；新增 scripts/generate-bgm-lyria.mjs 一键调用 Google Lyria 4 生成 10 首纯器乐 MP3；五组 Node 回归测试全部通过，Cocos 与抖音真机未验证。
+- 已构建网页与 Play.ts，生成演示，五组 Node 回归通过，已检查 dist 下五个试玩文件。
+- 与上次记录相比有 7 个文件变化，详见下方。
+  - 更新 docs/guide.md
+  - 更新 docs/handoff.md
+  - 更新 scripts/build.cjs
+  - 新增 scripts/generate-bgm-lyria.mjs
+  - 更新 scripts/project.cjs
+  - 更新 src/53-BgmEngine.js
+  - 更新 tests/shop-ops.cjs

@@ -1282,6 +1282,8 @@ function test() {
     assert.equal(bgmSceneFor({ opening: { active: false }, overlay: { shopScene: true }, s: opMock, lot }), "night");
     assert.equal(bgmSceneFor({ opening: { active: false }, overlay: { daySummary: true }, s: opMock, lot }), "night");
 
+    assert.equal(typeof BGM_AUDIO_FILES, "object");
+    assert.equal(typeof BGM.hasAudioFile("menu"), "boolean");
     BGM.preview("ancient");
     assert.equal(BGM.previewId, "ancient");
     BGM.clearPreview({ opening: { active: true } });

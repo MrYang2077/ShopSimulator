@@ -12,7 +12,7 @@ const mode=({check:"检查",record:"记录",release:"发布"})[action]||action;
 const outputs = ["index","demo","room","service","shop"];
 function digest(file) {
   const data = fs.readFileSync(file);
-  const content = /\.(?:png|xlsx)$/i.test(file) ? data : data.toString("utf8").replace(/\r\n/g,"\n");
+  const content = /\.(?:png|xlsx|mp3|ogg|wav)$/i.test(file) ? data : data.toString("utf8").replace(/\r\n/g,"\n");
   return createHash("sha256").update(content).digest("hex");
 }
 function snapshot() {

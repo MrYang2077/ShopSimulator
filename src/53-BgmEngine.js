@@ -1,5 +1,6 @@
-// 全场景程序化背景音乐引擎（Web Audio API）：覆盖 10 种场景/地域/时段配乐，支持平滑淡入淡出、自动随场景切换与音乐设置菜单
+// 全场景背景音乐引擎（支持 Google Lyria 4 等真实 MP3/OGG 录音配乐 + 零底噪 Web Audio 兜底合成）
 var BGM_STORAGE_KEY = "bgm-v1";
+var BGM_AUDIO_FILES = /*BGM_AUDIO_FILES*/ {} /*BGM_AUDIO_FILES_END*/;
 
 var BGM_TRACK_ORDER = [
   "menu",
@@ -342,7 +343,6 @@ class BgmEngine {
     this.ctx = null;
     this.masterGain = null;
     this.reverbSend = null;
-    this.noiseBuf = null;
     this.activeBus = null;
     this.timer = null;
     this.step = 0;
@@ -353,6 +353,9 @@ class BgmEngine {
     this.readStore = null;
     this.writeStore = null;
     this.prefsLoaded = false;
+    this.fileAudio = null;
+    this.failedFiles = new Set();
+    this.usingFile = false;
   }
 
   bindStorage(p) {
@@ -385,6 +388,78 @@ class BgmEngine {
     } catch {}
   }
 
+  hasAudioFile(trackId) {
+    return !!(BGM_AUDIO_FILES && BGM_AUDIO_FILES[trackId] && !this.failedFiles.has(trackId));
+  }
+
+  fileTargetVolume() {
+    return Math.max(0, Math.min(1, this.volume * 0.62));
+  }
+
+  fadeAudioElement(audio, targetVol, ms, onDone) {
+    if (!audio) return;
+    if (audio._bgmFade) {
+      clearInterval(audio._bgmFade);
+      audio._bgmFade = null;
+    }
+    const startVol = Number.isFinite(audio.volume) ? audio.volume : 0;
+    const steps = Math.max(1, Math.round(ms / 35));
+    let cur = 0;
+    if (typeof setInterval !== "function") {
+      try {
+        audio.volume = Math.max(0, Math.min(1, targetVol));
+      } catch {}
+      onDone?.();
+      return;
+    }
+    audio._bgmFade = setInterval(() => {
+      cur++;
+      const ratio = Math.min(1, cur / steps);
+      try {
+        audio.volume = Math.max(0, Math.min(1, startVol + (targetVol - startVol) * ratio));
+      } catch {}
+      if (ratio >= 1) {
+        clearInterval(audio._bgmFade);
+        audio._bgmFade = null;
+        onDone?.();
+      }
+    }, 35);
+  }
+
+  fadeOutFileAudio(ms = 850) {
+    const old = this.fileAudio;
+    this.fileAudio = null;
+    this.usingFile = false;
+    if (!old) return;
+    this.fadeAudioElement(old, 0, ms, () => {
+      try {
+        old.pause();
+        old.removeAttribute?.("src");
+      } catch {}
+    });
+  }
+
+  fadeOutSynth(ms = 900) {
+    this.stopTimer();
+    if (!this.ctx || !this.activeBus) return;
+    const old = this.activeBus;
+    this.activeBus = null;
+    const now = this.ctx.currentTime;
+    try {
+      old.dry.gain.cancelScheduledValues(now);
+      old.dry.gain.setTargetAtTime(0.0001, now, ms / 3000);
+      old.wet.gain.cancelScheduledValues(now);
+      old.wet.gain.setTargetAtTime(0.0001, now, ms / 3000);
+      setTimeout(() => {
+        try {
+          old.in.disconnect();
+          old.dry.disconnect();
+          old.wet.disconnect();
+        } catch {}
+      }, ms + 500);
+    } catch {}
+  }
+
   ensureContext() {
     if (this.ctx) return this.ctx;
     const AC = typeof globalThis !== "undefined" ? globalThis.AudioContext || globalThis.webkitAudioContext : null;
@@ -394,47 +469,53 @@ class BgmEngine {
       this.ctx = ctx;
 
       const master = ctx.createGain();
-      master.gain.value = this.enabled && !this.hidden ? this.volume * 0.34 : 0.0001;
+      master.gain.value = this.enabled && !this.hidden ? this.volume * 0.28 : 0.0001;
 
       const lp = ctx.createBiquadFilter();
       lp.type = "lowpass";
-      lp.frequency.value = 6200;
-      lp.Q.value = 0.55;
+      lp.frequency.value = 4600;
+      lp.Q.value = 0.5;
 
       const comp = ctx.createDynamicsCompressor();
-      comp.threshold.value = -14;
-      comp.knee.value = 18;
-      comp.ratio.value = 3.2;
-      comp.attack.value = 0.012;
-      comp.release.value = 0.22;
+      comp.threshold.value = -18;
+      comp.knee.value = 24;
+      comp.ratio.value = 2.6;
+      comp.attack.value = 0.02;
+      comp.release.value = 0.28;
 
       master.connect(lp);
       lp.connect(comp);
       comp.connect(ctx.destination);
       this.masterGain = master;
 
-      // 程序化暖厅立体声混响（ConvolverNode），消除干涩电子感
+      // 零底噪纯净温暖空间延迟总线（替代易起底噪的白噪脉冲 Convolver）
       const revSend = ctx.createGain();
-      revSend.gain.value = 0.42;
-      const convolver = ctx.createConvolver();
-      convolver.buffer = this.buildImpulse(ctx, 1.85, 2.8);
-      const revLP = ctx.createBiquadFilter();
-      revLP.type = "lowpass";
-      revLP.frequency.value = 2600;
+      revSend.gain.value = 0.32;
+      const d1 = ctx.createDelay(1.0);
+      d1.delayTime.value = 0.21;
+      const d2 = ctx.createDelay(1.0);
+      d2.delayTime.value = 0.34;
+      const fb1 = ctx.createGain();
+      fb1.gain.value = 0.22;
+      const fb2 = ctx.createGain();
+      fb2.gain.value = 0.2;
+      const echoLP = ctx.createBiquadFilter();
+      echoLP.type = "lowpass";
+      echoLP.frequency.value = 2100;
       const wet = ctx.createGain();
-      wet.gain.value = 0.36;
-      revSend.connect(convolver);
-      convolver.connect(revLP);
-      revLP.connect(wet);
+      wet.gain.value = 0.26;
+
+      revSend.connect(d1);
+      revSend.connect(d2);
+      d1.connect(echoLP);
+      d2.connect(echoLP);
+      d1.connect(fb1);
+      fb1.connect(d2);
+      d2.connect(fb2);
+      fb2.connect(d1);
+      echoLP.connect(wet);
       wet.connect(master);
       this.reverbSend = revSend;
-
-      // 复用短白噪缓冲（用于钢琴击弦、竹笛气息与轻刷鼓）
-      const nLen = Math.floor(ctx.sampleRate * 0.5);
-      const nb = ctx.createBuffer(1, nLen, ctx.sampleRate);
-      const nd = nb.getChannelData(0);
-      for (let i = 0; i < nLen; i++) nd[i] = Math.random() * 2 - 1;
-      this.noiseBuf = nb;
 
       return ctx;
     } catch {
@@ -442,43 +523,44 @@ class BgmEngine {
     }
   }
 
-  buildImpulse(ctx, duration, decay) {
-    const rate = ctx.sampleRate;
-    const len = Math.floor(rate * duration);
-    const buf = ctx.createBuffer(2, len, rate);
-    for (let ch = 0; ch < 2; ch++) {
-      const data = buf.getChannelData(ch);
-      let prev = 0;
-      for (let i = 0; i < len; i++) {
-        const t = i / len;
-        const env = Math.pow(1 - t, decay) * Math.min(1, i / (rate * 0.018));
-        const white = Math.random() * 2 - 1;
-        prev = prev * 0.55 + white * 0.45;
-        data[i] = prev * env * 0.55;
-      }
-    }
-    return buf;
-  }
-
   unlock() {
     this.unlocked = true;
     if (!this.enabled || this.hidden) return;
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    if (ctx.state === "suspended") ctx.resume?.().catch?.(() => {});
-    if (!this.currentId) this.startTrack(this.previewId || this.desiredId || "menu");
+    if (this.fileAudio && this.fileAudio.paused) {
+      this.fileAudio.play?.().catch?.(() => {});
+      return;
+    }
+    if (!this.currentId) {
+      this.startTrack(this.previewId || this.desiredId || "menu");
+      return;
+    }
+    if (!this.usingFile && this.ctx && this.ctx.state === "suspended") {
+      this.ctx.resume?.().catch?.(() => {});
+    }
   }
 
   setHidden(isHidden) {
     this.hidden = !!isHidden;
+    if (this.fileAudio) {
+      if (this.hidden) {
+        this.fadeAudioElement(this.fileAudio, 0, 220, () => {
+          try {
+            this.hidden && this.fileAudio?.pause();
+          } catch {}
+        });
+      } else if (this.enabled && this.unlocked) {
+        this.fileAudio.play?.().catch?.(() => {});
+        this.fadeAudioElement(this.fileAudio, this.fileTargetVolume(), 380);
+      }
+    }
     if (!this.ctx || !this.masterGain) return;
     const now = this.ctx.currentTime;
-    const target = this.enabled && !this.hidden ? this.volume * 0.34 : 0.0001;
+    const target = this.enabled && !this.hidden ? this.volume * 0.28 : 0.0001;
     this.masterGain.gain.cancelScheduledValues(now);
     this.masterGain.gain.setTargetAtTime(target, now, 0.14);
     if (this.hidden) {
       this.stopTimer();
-    } else if (this.enabled && this.unlocked) {
+    } else if (this.enabled && this.unlocked && !this.usingFile) {
       if (this.ctx.state === "suspended") this.ctx.resume?.().catch?.(() => {});
       if (this.currentId) {
         this.nextNoteTime = this.ctx.currentTime + 0.1;
@@ -494,6 +576,14 @@ class BgmEngine {
     this.savePrefs();
     if (!this.enabled) {
       this.stopTimer();
+      if (this.fileAudio) {
+        const cur = this.fileAudio;
+        this.fadeAudioElement(cur, 0, 260, () => {
+          try {
+            !this.enabled && cur.pause();
+          } catch {}
+        });
+      }
       if (this.ctx && this.masterGain) {
         const now = this.ctx.currentTime;
         this.masterGain.gain.cancelScheduledValues(now);
@@ -501,23 +591,27 @@ class BgmEngine {
       }
       return;
     }
-    const ctx = this.ensureContext();
-    if (!ctx) return;
     this.unlocked = true;
-    if (ctx.state === "suspended") ctx.resume?.().catch?.(() => {});
-    const now = ctx.currentTime;
-    this.masterGain.gain.cancelScheduledValues(now);
-    this.masterGain.gain.setTargetAtTime(this.volume * 0.34, now, 0.18);
-    this.startTrack(this.previewId || this.desiredId || "menu");
+    const targetId = this.previewId || this.desiredId || "menu";
+    if (this.ctx && this.masterGain) {
+      if (this.ctx.state === "suspended") this.ctx.resume?.().catch?.(() => {});
+      const now = this.ctx.currentTime;
+      this.masterGain.gain.cancelScheduledValues(now);
+      this.masterGain.gain.setTargetAtTime(this.volume * 0.28, now, 0.18);
+    }
+    this.startTrack(targetId);
   }
 
   setVolume(vol) {
     this.volume = Math.max(0.15, Math.min(1, vol));
     this.savePrefs();
+    if (this.fileAudio && this.enabled && !this.hidden) {
+      this.fadeAudioElement(this.fileAudio, this.fileTargetVolume(), 180);
+    }
     if (this.ctx && this.masterGain && this.enabled && !this.hidden) {
       const now = this.ctx.currentTime;
       this.masterGain.gain.cancelScheduledValues(now);
-      this.masterGain.gain.setTargetAtTime(this.volume * 0.34, now, 0.08);
+      this.masterGain.gain.setTargetAtTime(this.volume * 0.28, now, 0.08);
     }
   }
 
@@ -578,40 +672,77 @@ class BgmEngine {
     this.timer = setInterval(() => this.scheduler(), 85);
   }
 
+  startFileTrack(trackId, src) {
+    if (typeof Audio === "undefined") return false;
+    this.fadeOutSynth(750);
+    this.fadeOutFileAudio(900);
+    try {
+      const audio = new Audio(src);
+      audio.loop = true;
+      audio.preload = "auto";
+      audio.volume = 0;
+      const onErr = () => {
+        if (this.fileAudio !== audio) return;
+        this.failedFiles.add(trackId);
+        this.fadeOutFileAudio(120);
+        if (this.enabled && !this.hidden && this.currentId === trackId) {
+          this.startSynthTrack(trackId);
+        }
+      };
+      audio.addEventListener("error", onErr, { once: true });
+      this.fileAudio = audio;
+      this.usingFile = true;
+      this.currentId = trackId;
+      const playRes = audio.play();
+      if (playRes && typeof playRes.then === "function") {
+        playRes
+          .then(() => {
+            if (this.fileAudio === audio && this.enabled && !this.hidden) {
+              this.fadeAudioElement(audio, this.fileTargetVolume(), 950);
+            }
+          })
+          .catch((err) => {
+            if (err && err.name === "NotAllowedError") return;
+            onErr();
+          });
+      } else {
+        this.fadeAudioElement(audio, this.fileTargetVolume(), 950);
+      }
+      return true;
+    } catch {
+      this.failedFiles.add(trackId);
+      return false;
+    }
+  }
+
   startTrack(trackId) {
     const track = BGM_TRACKS[trackId] || BGM_TRACKS.menu;
+    if (this.hasAudioFile(track.id) && this.startFileTrack(track.id, BGM_AUDIO_FILES[track.id])) {
+      return;
+    }
+    this.startSynthTrack(track.id);
+  }
+
+  startSynthTrack(trackId) {
+    const track = BGM_TRACKS[trackId] || BGM_TRACKS.menu;
+    this.fadeOutFileAudio(850);
     const ctx = this.ensureContext();
     if (!ctx) {
       this.currentId = track.id;
       return;
     }
+    if (ctx.state === "suspended") ctx.resume?.().catch?.(() => {});
     const now = ctx.currentTime;
-    // 旧曲目平滑淡出
-    if (this.activeBus) {
-      const old = this.activeBus;
-      try {
-        old.dry.gain.cancelScheduledValues(now);
-        old.dry.gain.setTargetAtTime(0.0001, now, 0.34);
-        old.wet.gain.cancelScheduledValues(now);
-        old.wet.gain.setTargetAtTime(0.0001, now, 0.34);
-        setTimeout(() => {
-          try {
-            old.in.disconnect();
-            old.dry.disconnect();
-            old.wet.disconnect();
-          } catch {}
-        }, 1600);
-      } catch {}
-    }
+    this.fadeOutSynth(850);
 
     const input = ctx.createGain();
-    input.gain.value = track.gain || 0.9;
+    input.gain.value = (track.gain || 0.9) * 0.88;
     const dry = ctx.createGain();
     dry.gain.setValueAtTime(0.0001, now);
-    dry.gain.exponentialRampToValueAtTime(1.0, now + 0.95);
+    dry.gain.linearRampToValueAtTime(1.0, now + 0.95);
     const wet = ctx.createGain();
     wet.gain.setValueAtTime(0.0001, now);
-    wet.gain.exponentialRampToValueAtTime(track.reverb ?? 0.4, now + 0.95);
+    wet.gain.linearRampToValueAtTime((track.reverb ?? 0.4) * 0.75, now + 0.95);
 
     input.connect(dry);
     dry.connect(this.masterGain);
@@ -619,6 +750,7 @@ class BgmEngine {
     wet.connect(this.reverbSend);
 
     this.activeBus = { in: input, dry, wet };
+    this.usingFile = false;
     this.currentId = track.id;
     this.step = 0;
     this.loopCount = 0;
@@ -901,25 +1033,6 @@ class BgmEngine {
       g2.connect(g);
       g.connect(dest);
 
-      // 柔和气息声
-      if (this.noiseBuf) {
-        const ns = ctx.createBufferSource();
-        ns.buffer = this.noiseBuf;
-        const bp = ctx.createBiquadFilter();
-        bp.type = "bandpass";
-        bp.frequency.value = Math.min(4000, freq * 1.6);
-        bp.Q.value = 4.0;
-        const ng = ctx.createGain();
-        ng.gain.setValueAtTime(0.0001, t);
-        ng.gain.linearRampToValueAtTime(vel * 0.07, t + atk);
-        ng.gain.exponentialRampToValueAtTime(0.0001, t + Math.min(0.45, dur));
-        ns.connect(bp);
-        bp.connect(ng);
-        ng.connect(dest);
-        ns.start(t);
-        ns.stop(t + Math.min(0.48, dur + 0.05));
-      }
-
       o1.start(t);
       o2.start(t);
       vib.start(t);
@@ -1071,23 +1184,21 @@ class BgmEngine {
       g.connect(dest);
       o.start(t);
       o.stop(t + 0.055);
-    } else if (this.noiseBuf) {
-      const ns = ctx.createBufferSource();
-      ns.buffer = this.noiseBuf;
-      const flt = ctx.createBiquadFilter();
-      flt.type = kind === "shaker" ? "bandpass" : "highpass";
-      flt.frequency.value = kind === "shaker" ? 6400 : 3400;
-      flt.Q.value = kind === "shaker" ? 2.2 : 0.8;
+    } else {
+      // 纯净轻木击替代白噪鼓刷，彻底杜绝高频嘶嘶底噪
+      const o = ctx.createOscillator();
       const g = ctx.createGain();
-      const dur = kind === "shaker" ? 0.045 : 0.085;
+      o.type = "sine";
+      const baseP = kind === "shaker" ? 1320 : 780;
+      o.frequency.setValueAtTime(baseP, t);
+      o.frequency.exponentialRampToValueAtTime(baseP * 0.68, t + 0.028);
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(vel, t + 0.006);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      ns.connect(flt);
-      flt.connect(g);
+      g.gain.linearRampToValueAtTime(vel * 0.45, t + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.042);
+      o.connect(g);
       g.connect(dest);
-      ns.start(t);
-      ns.stop(t + dur + 0.02);
+      o.start(t);
+      o.stop(t + 0.048);
     }
   }
 }
@@ -1104,9 +1215,11 @@ function bgmTrackInfo(id) {
 
 // 打开背景音乐设置与 10 首场景配乐试听抽屉
 function openBgmMenu(p) {
+  BGM.bindStorage(p);
   BGM.unlock();
   const curId = BGM.previewId || bgmSceneFor(p);
   const cur = bgmTrackInfo(curId);
+  const sourceTag = (id) => (BGM.hasAudioFile(id) ? "[录音]" : "[合成]");
   const volCycle = () => {
     const next = BGM.volume <= 0.45 ? 0.7 : BGM.volume <= 0.78 ? 1.0 : 0.38;
     BGM.setVolume(next);
@@ -1128,10 +1241,10 @@ function openBgmMenu(p) {
       const tr = BGM_TRACKS[id];
       const mark = curId === id && BGM.enabled ? "♪ " : "";
       opts.push([
-        mark + tr.name + " · " + tr.style,
+        mark + tr.name + " " + sourceTag(id) + " · " + tr.style,
         () => {
           BGM.preview(id);
-          p.toast("正在试听：" + tr.name + "（" + tr.style + "）", "ok");
+          p.toast("正在试听：" + tr.name + " " + sourceTag(id), "ok");
           openList();
         },
       ]);
@@ -1171,6 +1284,8 @@ function openBgmMenu(p) {
     "背景音乐 · " + (BGM.enabled ? "播放中" : "已静音"),
     "当前曲目：" +
       cur.name +
+      " " +
+      sourceTag(curId) +
       "（" +
       cur.style +
       "）" +
