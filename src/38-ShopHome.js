@@ -569,6 +569,19 @@ function openShopScene(page) {
       ink,
       13,
     );
+    if (typeof openBgmMenu === "function") {
+      button(
+        234,
+        94,
+        54,
+        34,
+        BGM.enabled ? "♪音乐" : "♪静音",
+        () => openBgmMenu(p),
+        BGM.enabled ? "#fff7e0" : "#e9d7bd",
+        BGM.enabled ? green : brown,
+        12,
+      );
+    }
     button(294, 94, 64, 34, "转视角", () => {
       view = { ...Y0(), pitch: 0.66, spin: ((view.spin || 0) + 1) % 4 };
       if (operating) p.serviceView = { lot: room, spin: view.spin };

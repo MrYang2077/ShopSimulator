@@ -256,6 +256,7 @@ function drawMallMap(p,view,units,actions){
   button(8,bottom-133,42,37,"＋",()=>actions.zoom(1.35),"white",ink,20);
   button(8,bottom-93,42,37,"−",()=>actions.zoom(1/1.35),"white",ink,22);
   button(8,bottom-49,42,39,"全层",actions.reset,"white",teal,13);
+  if(typeof openBgmMenu==="function")button(366,top+12,54,34,BGM.enabled?"♪音乐":"♪静音",()=>openBgmMenu(p),BGM.enabled?"#fff7e0":"#e9eef0",BGM.enabled?teal:grey,12);
   rect(0,0,432,top,"#fffdf7");
   line([[0,top],[432,top]],"#c6d7d4",1);
   button(12,18,68,43,"‹ 街区",actions.back,"#edf4ef",teal,15);

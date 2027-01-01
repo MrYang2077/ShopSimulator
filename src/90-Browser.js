@@ -68,6 +68,7 @@ function $e(t, n) {
     e = 0,
     i = 0;
   ((M5.onpointerdown = (a) => {
+    typeof BGM !== "undefined" && BGM.unlock();
     if (t.busy || a.timeStamp < i) return;
     M5.setPointerCapture(a.pointerId);
     let [c, h] = o(a);
@@ -107,7 +108,10 @@ function $e(t, n) {
     ((t.calc.drag = !1), n.clear(), t.pressEnd());
   };
   (window.addEventListener("blur", s),
-    document.addEventListener("visibilitychange", s),
+    document.addEventListener("visibilitychange", () => {
+      s();
+      typeof BGM !== "undefined" && BGM.setHidden(document.hidden);
+    }),
     (M5.onwheel = (a) => {
       if ((a.preventDefault(), t.busy || t.opening.active)) return;
       let [c, h] = o(a);
@@ -122,6 +126,7 @@ function $e(t, n) {
         t.zoom(t.z * Math.exp(-0.0015 * a.deltaY), c, h);
     }),
     window.addEventListener("keydown", (a) => {
+      typeof BGM !== "undefined" && BGM.unlock();
       if (t.busy) return;
       if (a.key === "Escape" && t.drawer.active && !t.drawer.locked && !t.calc.open && a.target === document.body) {
         t.drawer.dismiss();

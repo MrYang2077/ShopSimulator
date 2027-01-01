@@ -160,6 +160,18 @@ var v6 = (t) => S2(t.seed, t.mapId),
         o.restore(),
         this.icon("star", 49, a + 3, 19, r1),
         this.icon("star", 383, a + 3, 19, r1),
+        typeof openBgmMenu === "function" &&
+          this.button(
+            350,
+            24,
+            70,
+            30,
+            BGM.enabled ? "♪ 音乐" : "♪ 静音",
+            () => openBgmMenu(e),
+            BGM.enabled ? "#fff7e0" : "#e9d7bd",
+            BGM.enabled ? D : q,
+            13,
+          ),
         this.box(141, a + 39, 150, 31, 15, D),
         this.text("街 坊 手 账", 216, a + 55, 16, "white", "center"));
       let c = a + 84 + s * 0.18,

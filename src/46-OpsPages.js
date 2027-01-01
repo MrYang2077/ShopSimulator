@@ -497,6 +497,7 @@ function openDaySummary(page, record, back = page.open) {
       D,
     );
   });
+  if (p.overlay) p.overlay.daySummary = true;
 }
 
 function openStoreManageHub(page, tab = 0, back = page.open) {

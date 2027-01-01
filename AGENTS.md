@@ -827,3 +827,21 @@ node scripts/project.cjs 记录 "<改动和原因>" "<验证结果、存档影�
   - 更新 src/45-OpsLive.js
   - 更新 src/47-Venues.js
   - 更新 tests/shop-ops.cjs
+
+### 2027-01-02 00:32:03（北京时间） · 新增 10 场景程序化背景音乐系统与音乐试听菜单
+
+- 新增 src/53-BgmEngine.js，基于 Web Audio API 合成主菜单、街区选址、云岚山、稻香镇、宁安古城、星港会展城、店铺筹备、正式营业、营业高峰与夜间打烊 10 套风格化配乐，带暖厅混响、平滑淡入淡出、高峰 3.5 秒防抖与切后台自动静音；在主菜单、街区图、已签约街区图、星港汇室内图与店内顶栏接入 ♪ 音乐开关、音量调节及全曲试听抽屉；补充回归测试与文档，五组 Node 回归测试全部通过，Cocos 与抖音真机未验证。
+- 已构建网页与 Play.ts，生成演示，五组 Node 回归通过，已检查 dist 下五个试玩文件。
+- 与上次记录相比有 12 个文件变化，详见下方。
+  - 更新 docs/guide.md
+  - 更新 docs/handoff.md
+  - 更新 src/10-Opening.js
+  - 更新 src/24-Storefront.js
+  - 更新 src/31-Play.js
+  - 更新 src/38-ShopHome.js
+  - 更新 src/40-Preparation.js
+  - 更新 src/46-OpsPages.js
+  - 更新 src/50-MallMap.js
+  - 新增 src/53-BgmEngine.js
+  - 更新 src/90-Browser.js
+  - 更新 tests/shop-ops.cjs
