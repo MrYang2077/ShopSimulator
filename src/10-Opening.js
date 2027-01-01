@@ -204,7 +204,16 @@ var v6 = (t) => S2(t.seed, t.mapId),
         ? (this.button(30, f + 158, 180, 48, "新游戏", () => this.setup(), v1, X, 16),
           this.button(222, f + 158, 180, 48, "读取存档", u, "white", X, 16))
         : this.button(30, f + 158, 372, 48, "读取存档", u, "white", X, 16),
-        this.text("V0.16    \xB7    存档保存在本机", 32, f + 239 + s * 0.32, 13, q, "left", !1),
+        this.text(
+          (/* APP_VERSION */ "v0.16" /* APP_VERSION_END */) + "  \xB7  存档保存在本机",
+          32,
+          f + 239 + s * 0.32,
+          13,
+          q,
+          "left",
+          !1,
+          260,
+        ),
         this.button(302, f + 221 + s * 0.32, 100, 36, "声音设置", () => e.audio?.settings(), "white", X, 14));
     }
     manual() {

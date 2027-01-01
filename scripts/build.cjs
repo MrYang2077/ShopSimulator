@@ -10,7 +10,27 @@ const files = fs.readdirSync(path.join(root, "src")).filter(f=>/^\d\d-.*\.js$/.t
 const entry = "90-Browser.js";
 if (!files.includes(entry) || files.length < 32) throw Error("缺少源文件");
 const section = f => "// " + f + "\n" + read("src/" + f) + "\n";
-const core = files.filter(f=>f!==entry).map(section).join("\n");
+function buildVersionTag(date = new Date()) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: "Asia/Shanghai",
+      month: "numeric",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      hourCycle: "h23",
+    })
+      .formatToParts(date)
+      .map(p => [p.type, p.value]),
+  );
+  return `v0.16-${parts.month}-${parts.day}-${Number(parts.hour)}.${String(parts.minute).padStart(2, "0")}`;
+}
+const versionTag = buildVersionTag();
+const core = files
+  .filter(f => f !== entry)
+  .map(section)
+  .join("\n")
+  .replace(/\/\* APP_VERSION \*\/[\s\S]*?\/\* APP_VERSION_END \*\//g, () => JSON.stringify(versionTag));
 // 同一套录音供 Creator 按需加载，网页则内嵌到单文件中。
 const audioDir = path.join(root, "cocos/assets/resources/audio");
 const bank = {};
@@ -25,4 +45,4 @@ const page = read("web/template.html").replace("<!-- GAME -->", () => "<script>"
 if (!page.includes(bundle)) throw Error("缺少 HTML 占位符");
 save("dist/index.html", page);
 save("cocos/assets/scripts/Play.ts","// @ts-nocheck\n// 由 build.cjs 生成。请编辑 src 下的文件。\n" + core + "\nexport { Play };\n");
-console.log("Generated dist/index.html and cocos/assets/scripts/Play.ts");
+console.log("Generated dist/index.html and cocos/assets/scripts/Play.ts (" + versionTag + ")");

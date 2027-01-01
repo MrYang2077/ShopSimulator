@@ -1006,3 +1006,11 @@ node scripts/project.cjs 记录 "<改动和原因>" "<验证结果、存档影�
   - 新增 .github/workflows/deploy-pages.yml
   - 更新 docs/guide.md
   - 更新 docs/handoff.md
+
+### 2027-01-02 01:59:05（北京时间） · 主菜单左下角自动显示构建与推送北京时间版本号
+
+- 在 scripts/build.cjs 自动生成北京时间版本号（格式 v0.16-M-D-H.MM，如 v0.16-1-2-1.56）并在构建时注入 src/10-Opening.js 主菜单左下角，同时限制最大宽度 260px 避免与右侧声音设置按钮重叠；每次推送 main 触发 GitHub Pages 自动构建即自动刷新版本时间；五组 Node 回归测试全部通过，Cocos 与抖音真机未验证。
+- 已构建网页与 Play.ts，生成演示，五组 Node 回归通过，已检查 dist 下五个试玩文件。
+- 与上次记录相比有 2 个文件变化，详见下方。
+  - 更新 scripts/build.cjs
+  - 更新 src/10-Opening.js
