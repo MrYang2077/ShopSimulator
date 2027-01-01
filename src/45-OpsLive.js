@@ -171,7 +171,7 @@ var OpsLive = class {
       }
     }
     if (!lastRes) return null;
-    if (okCount) this.p.audio?.cue(a.qr ? "qr" : "cash", .39, 1100, "effects", "sale");
+    if (okCount) this.p.audio?.cue(a.qr ? "qr" : "cash", .28, 2400, "effects", "sale");
     const isRider = a.kind === "rider";
     const text = isRider
       ? okCount > 1
@@ -368,7 +368,7 @@ var OpsLive = class {
       const outside = this.actors.some(a => !a.outside && opsDist(a.pt, path[0]) < 0.75);
       const id = this.uid++;
       const tickets = ev.ticket ? [ev.ticket] : [];
-      if (rider) this.p.audio?.cue("scooter", .24, 6200, "ambience");
+      if (rider) this.p.audio?.cue("scooter", .16, 14000, "ambience");
       this.actors.push({
         id, kind: rider ? "rider" : "customer", face: (id * 7) % 13,
         shirt: rider ? id % 2 ? "#f5b82e" : "#2f8be6"
@@ -587,7 +587,7 @@ var OpsLive = class {
         }
         a.ordered = true;
       }
-      if (action === "serve") this.p.audio?.cue("dishes", .26, 4200, "ambience");
+      if (action === "serve") this.p.audio?.cue("dishes", .16, 9000, "ambience");
       if (action === "collect" && a.chair) {
         const route = opsRouteTree(null, staffGrid, a.chair.stand)?.from(c.pt);
         if (route && this.crew.some(other => other !== c && other.job && opsDist(other.job.station.stand,a.chair.stand)<.52)) {
@@ -806,7 +806,7 @@ var OpsLive = class {
           continue;
         }
         if(a.state==="toGrill"){
-          this.p.audio?.cue("grill", .31, 3700, "ambience", "kitchen");
+          this.p.audio?.cue("grill", .20, 9500, "ambience", "kitchen");
           a.state="grilling";a.carry=false;a.wait=3600;
           this.spawnFloat(a.pt,"自助烤制","info");
         }else if(a.state==="grilling")a.state="ready";
@@ -824,7 +824,7 @@ var OpsLive = class {
         if (!opsWalk(a, next, budget)) break;
         a.seg++;
         if (!a.exiting && a.seg === a.insideStart && a.kind === "customer")
-          this.p.audio?.cue("door", .22, 4500, "ambience");
+          this.p.audio?.cue("door", .16, 8000, "ambience");
         budget -= remaining;
       }
     }
@@ -1025,7 +1025,7 @@ var OpsLive = class {
       this.simAcc -= stepMin;
       const spawned = opsStep(s, lot, stepMin, this.flow, true);
       if (spawned.length) {
-        if (spawned.some(ev => ev.ticket && ev.channel === 2)) p.audio?.cue("order", .39, 2500);
+        if (spawned.some(ev => ev.ticket && ev.channel === 2)) p.audio?.cue("order", .26, 6000);
         const overflow = this.spawnActors(shape, layout, this.flow, spawned);
         if (overflow.length) {
           for (const ev of overflow) {

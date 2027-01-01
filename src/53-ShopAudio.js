@@ -4,7 +4,7 @@ const shopTracks = {
   farm: "稻香镇 · 田埂", town: "宁安古城 · 水巷", metro: "星港会展城 · 霓虹",
   prep: "开张前的小事", open: "街坊小店", rush: "忙碌的饭点", night: "打烊以后",
 };
-const shopLevels = { music: 50, ambience: 50, effects: 75 };
+const shopLevels = { music: 75, ambience: 25, effects: 50 };
 class ShopAudio {
   constructor(p, player) {
     this.p = p;
@@ -56,10 +56,10 @@ class ShopAudio {
     return (hour >= 11 && hour < 14) || (hour >= 17 && hour < 20) ? "rush" : "open";
   }
   // 同类事件共享现实时间冷却，三倍速和拼单也只播一次。
-  cue(name, volume = .43, delay = 500, channel = "effects", group = name) {
+  cue(name, volume = .30, delay = 550, channel = "effects", group = name) {
     if (!this.ready || this.hidden || !this.levels[channel]) return;
     const now = Date.now();
-    if (now < (this.last.get(group) || 0) || this.effects.size >= 6) return;
+    if (now < (this.last.get(group) || 0) || this.effects.size >= 4) return;
     this.last.set(group, now + delay);
     const v = { channel, volume };
     this.effects.add(v);
@@ -71,7 +71,7 @@ class ShopAudio {
     const name = /咖啡/.test(dish) ? "coffee" : /茶|果汁|饮|冰淇淋/.test(dish) ? "seal"
       : /炸|油条/.test(dish) ? "fry" : /烤|煎/.test(dish) ? "grill"
       : /锅|汤|炖|面|烫|馄饨|粉|粥/.test(dish) ? "boil" : "wok";
-    this.cue(name, .31, 3700, "ambience", "kitchen");
+    this.cue(name, .20, 9500, "ambience", "kitchen");
   }
   tap(action) {
     const p = this.p, screen = p.opening.screen, overlay = p.overlay, panel = p.panel;
@@ -80,10 +80,10 @@ class ShopAudio {
     const count = this.effects.size;
     action();
     if (this.effects.size > count) return false; // 签约、放下家具等已带独立反馈。
-    if (p.s === s && s.cash < cash && s.sign === signed) this.cue("pay", .38);
-    else if (p.drawer.layers.length > depth) this.cue("popup", .28, 120);
-    else if (screen !== p.opening.screen || overlay !== p.overlay || panel !== p.panel) this.cue("page", .24, 160);
-    else this.cue("click", .32, 55);
+    if (p.s === s && s.cash < cash && s.sign === signed) this.cue("pay", .30);
+    else if (p.drawer.layers.length > depth) this.cue("popup", .22, 150);
+    else if (screen !== p.opening.screen || overlay !== p.overlay || panel !== p.panel) this.cue("page", .20, 180);
+    else this.cue("click", .22, 75);
     return !!(settings || p.drawer.layers[p.drawer.layers.length - 1]?.audio);
   }
   observe() {
@@ -93,10 +93,10 @@ class ShopAudio {
     this.previous = opening.active ? null : current;
     if (!this.previous || prev?.s !== s) return;
     if (s.team?.members?.some(w => w.at > prev.time && w.at <= s.time && !w.leaveAt))
-      this.cue("arrive");
-    if (current.awards > prev.awards) this.cue("prize", .44);
+      this.cue("arrive", .30);
+    if (current.awards > prev.awards) this.cue("prize", .36);
     if (current.reviews > prev.reviews && ops.phase === "open" && ops.reviews?.length)
-      this.cue(ops.reviews[0].stars >= 3.6 ? "good" : "bad", .32, 5000, "effects", "review");
+      this.cue(ops.reviews[0].stars >= 3.6 ? "good" : "bad", .26, 6500, "effects", "review");
   }
   mix(now) {
     if (!this.ready || this.hidden || now < this.nextMix) return;
@@ -110,27 +110,27 @@ class ShopAudio {
     const area = p.opening.active ? "title" : street ? "street" : p.overlay?.shopScene ? "shop" : "menu";
     if (this.area !== area || paused) this.stopEffects("ambience");
     this.area = area;
-    const bed = this.levels.ambience / 100 * (quiet ? .45 : 1);
-    targets.set(track, this.levels.music / 100 * (paused ? .27 : .46));
+    const bed = this.levels.ambience / 100 * (quiet ? .30 : .65);
+    targets.set(track, this.levels.music / 100 * (paused ? .30 : .58));
     if (!p.opening.active && bed) {
       const weather = H2(s.seed, s.mapId ?? 0, s.time);
-      if (weather.intensity) targets.set("rain", bed * (street ? .45 : .2) * (.4 + weather.intensity * .6));
+      if (weather.intensity) targets.set("rain", bed * (street ? .26 : .12) * (.45 + weather.intensity * .55));
       if (street) {
         const rural = track === "farm" || track === "hill";
-        if (!rural) targets.set("street", bed * (hour >= 6 && hour < 22 ? .29 : .1));
-        if (!weather.intensity && hour >= 5 && hour < (rural ? 18 : 10)) targets.set("birds", bed * .32);
+        if (!rural) targets.set("street", bed * (hour >= 6 && hour < 22 ? .16 : .05));
+        if (!weather.intensity && hour >= 5 && hour < (rural ? 18 : 10)) targets.set("birds", bed * .18);
         if (!weather.intensity && weather.season === "summer" && hour >= 10 && hour < 20)
-          targets.set("summer", bed * .2);
+          targets.set("summer", bed * .11);
         if (!rural && !quiet && hour >= 6 && hour < 22 && now >= this.nextStreet) {
-          if (this.nextStreet) this.cue(this.bike || track === "town" ? "bike" : "car", .21, 9000, "ambience");
+          if (this.nextStreet) this.cue(this.bike || track === "town" ? "bike" : "car", .14, 14000, "ambience");
           this.bike = !this.bike;
-          this.nextStreet = now + (this.bike ? 13400 : 21700);
+          this.nextStreet = now + (this.bike ? 24000 : 34000);
         }
       } else if (p.overlay?.shopScene && s.ops?.phase === "open" && !paused) {
         let guests = 0;
         for (const a of p.opsLive?.actors || [])
           if (a.kind === "customer" && !a.exiting && a.seg >= a.insideStart) guests += 1 + (a.party?.length || 0);
-        if (guests) targets.set("crowd", bed * Math.min(.52, .09 + guests * .045));
+        if (guests) targets.set("crowd", bed * Math.min(.30, .06 + guests * .026));
       }
     }
     if (!street) this.nextStreet = 0;
@@ -144,7 +144,7 @@ class ShopAudio {
     for (const [name, v] of this.loops) {
       const target = targets.get(name) || 0;
       if (target === v.value) continue;
-      v.value += Math.max(-.025, Math.min(.025, target - v.value));
+      v.value += Math.max(-.024, Math.min(.024, target - v.value));
       if (v.value < .0001 && !target) {
         v.handle.stop();
         this.loops.delete(name);

@@ -1014,3 +1014,59 @@ node scripts/project.cjs 记录 "<改动和原因>" "<验证结果、存档影�
 - 与上次记录相比有 2 个文件变化，详见下方。
   - 更新 scripts/build.cjs
   - 更新 src/10-Opening.js
+
+### 2027-01-02 02:15:30（北京时间） · 全套音频母带重制、柔化环境音并优化混音平衡
+
+- 使用 ffmpeg 对 45 条 MP3 做分类母带处理：10 首场景音乐补齐 1.4 秒无缝循环与温暖均衡润色（-16.2 dB），5 条连续环境音（街道/人群/雨声/蝉鸣/鸟鸣）去刺耳中高频并降至 -30~-34 dB 且无缝循环，10 条厨具车流短音裁短尾噪并低通远距柔化，20 条操作提示音去除刺耳尖峰；在 53-ShopAudio.js 将默认音量改为音乐 75%/环境音 25%/音效 50% 并大幅压低环境音叠乘系数与厨具/客流音效冷却，在 90-Browser.js 增加软限幅母带压缩、BGM 立体声微延迟空间感与防爆音淡出；五组 Node 回归测试全部通过，Cocos 与抖音真机未验证。
+- 已构建网页与 Play.ts，生成演示，五组 Node 回归通过，已检查 dist 下五个试玩文件。
+- 与上次记录相比有 50 个文件变化，详见下方。
+  - 更新 cocos/assets/resources/audio/alert.mp3
+  - 更新 cocos/assets/resources/audio/arrive.mp3
+  - 更新 cocos/assets/resources/audio/bad.mp3
+  - 更新 cocos/assets/resources/audio/bike.mp3
+  - 更新 cocos/assets/resources/audio/birds.mp3
+  - 更新 cocos/assets/resources/audio/boil.mp3
+  - 更新 cocos/assets/resources/audio/car.mp3
+  - 更新 cocos/assets/resources/audio/cash.mp3
+  - 更新 cocos/assets/resources/audio/click.mp3
+  - 更新 cocos/assets/resources/audio/coffee.mp3
+  - 更新 cocos/assets/resources/audio/crowd.mp3
+  - 更新 cocos/assets/resources/audio/dishes.mp3
+  - 更新 cocos/assets/resources/audio/door.mp3
+  - 更新 cocos/assets/resources/audio/farm.mp3
+  - 更新 cocos/assets/resources/audio/fry.mp3
+  - 更新 cocos/assets/resources/audio/good.mp3
+  - 更新 cocos/assets/resources/audio/grill.mp3
+  - 更新 cocos/assets/resources/audio/hill.mp3
+  - 更新 cocos/assets/resources/audio/hire.mp3
+  - 更新 cocos/assets/resources/audio/launch.mp3
+  - 更新 cocos/assets/resources/audio/ledger.mp3
+  - 更新 cocos/assets/resources/audio/metro.mp3
+  - 更新 cocos/assets/resources/audio/night.mp3
+  - 更新 cocos/assets/resources/audio/open.mp3
+  - 更新 cocos/assets/resources/audio/order.mp3
+  - 更新 cocos/assets/resources/audio/page.mp3
+  - 更新 cocos/assets/resources/audio/pay.mp3
+  - 更新 cocos/assets/resources/audio/place.mp3
+  - 更新 cocos/assets/resources/audio/popup.mp3
+  - 更新 cocos/assets/resources/audio/prep.mp3
+  - 更新 cocos/assets/resources/audio/prize.mp3
+  - 更新 cocos/assets/resources/audio/qr.mp3
+  - 更新 cocos/assets/resources/audio/rain.mp3
+  - 更新 cocos/assets/resources/audio/remove.mp3
+  - 更新 cocos/assets/resources/audio/rotate.mp3
+  - 更新 cocos/assets/resources/audio/rush.mp3
+  - 更新 cocos/assets/resources/audio/scooter.mp3
+  - 更新 cocos/assets/resources/audio/seal.mp3
+  - 更新 cocos/assets/resources/audio/sign.mp3
+  - 更新 cocos/assets/resources/audio/street.mp3
+  - 更新 cocos/assets/resources/audio/summer.mp3
+  - 更新 cocos/assets/resources/audio/title.mp3
+  - 更新 cocos/assets/resources/audio/town.mp3
+  - 更新 cocos/assets/resources/audio/walk.mp3
+  - 更新 cocos/assets/resources/audio/wok.mp3
+  - 更新 src/23-Workshop.js
+  - 更新 src/44-OpsEvents.js
+  - 更新 src/45-OpsLive.js
+  - 更新 src/53-ShopAudio.js
+  - 更新 src/90-Browser.js

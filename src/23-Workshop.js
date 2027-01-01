@@ -286,7 +286,7 @@ var Workshop = class extends PrepPage {
                   "确认剪彩",
                   () => {
                     if (!pe(o, e.lot)) return e.toast("开业条件有变，请重新检查", "warn");
-                    e.audio?.cue("launch", .54);
+                    e.audio?.cue("launch", .38);
                     this.celebrate();
                     e.toast("开业大吉！点下方「正式开门迎客」开始经营", "ok");
                   },

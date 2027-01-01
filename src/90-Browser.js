@@ -6,7 +6,41 @@ var M5 = document.querySelector("canvas"),
 function browserPlayer() {
   const bank = /* SHOP_BANK */{};
   const cache = new Map(), failed = new Set();
-  let ctx;
+  let ctx, master, musicBus;
+  function setupBus() {
+    if (master || !ctx) return;
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -14;
+    comp.knee.value = 20;
+    comp.ratio.value = 2.4;
+    comp.attack.value = 0.015;
+    comp.release.value = 0.22;
+    comp.connect(ctx.destination);
+    master = ctx.createGain();
+    master.gain.value = 1;
+    master.connect(comp);
+
+    // 给单声道 BGM 补轻微立体声空间感（右声道 11ms 柔和微延迟 + 温暖低通）
+    musicBus = ctx.createGain();
+    const merger = ctx.createChannelMerger(2);
+    const delayR = ctx.createDelay(0.05);
+    delayR.delayTime.value = 0.011;
+    const warmR = ctx.createBiquadFilter();
+    warmR.type = "lowpass";
+    warmR.frequency.value = 3400;
+    const wetR = ctx.createGain();
+    wetR.gain.value = 0.28;
+    const dryR = ctx.createGain();
+    dryR.gain.value = 0.88;
+    musicBus.connect(merger, 0, 0);
+    musicBus.connect(dryR);
+    dryR.connect(merger, 0, 1);
+    musicBus.connect(delayR);
+    delayR.connect(warmR);
+    warmR.connect(wetR);
+    wetR.connect(merger, 0, 1);
+    merger.connect(master);
+  }
   function load(name, loop) {
     const key = bank[name];
     if (!cache.has(name)) {
@@ -27,20 +61,41 @@ function browserPlayer() {
     unlock() {
       try {
         if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+        setupBus();
         if (ctx.state !== "running") ctx.resume().catch(() => {});
       } catch {}
     },
     start(name, loop, volume, ended) {
       if (!ctx || !bank[name] || failed.has(name)) return;
+      setupBus();
       let source, gain, stopped = false;
+      function cleanup() {
+        if (!source) return;
+        const s = source, g = gain;
+        source = gain = null;
+        s.onended = null;
+        try { s.stop(); } catch {}
+        try { s.disconnect(); g.disconnect(); } catch {}
+      }
       function stop() {
         if (stopped) return;
         stopped = true;
-        if (source) {
-          source.onended = null;
-          try { source.stop(); } catch {}
-          source.disconnect();
-          gain.disconnect();
+        if (source && gain && ctx.state === "running") {
+          const s = source, g = gain;
+          source = gain = null;
+          s.onended = null;
+          const now = ctx.currentTime;
+          try {
+            g.gain.cancelScheduledValues(now);
+            g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), now);
+            g.gain.linearRampToValueAtTime(0, now + 0.045);
+            s.stop(now + 0.055);
+          } catch {
+            try { s.stop(); } catch {}
+          }
+          setTimeout(() => { try { s.disconnect(); g.disconnect(); } catch {} }, 80);
+        } else {
+          cleanup();
         }
       }
       load(name, loop).then(buffer => {
@@ -49,20 +104,23 @@ function browserPlayer() {
         gain = ctx.createGain();
         source.buffer = buffer;
         source.loop = loop;
-        gain.gain.value = volume;
+        const now = ctx.currentTime;
+        gain.gain.setValueAtTime(loop ? 0.0001 : volume, now);
+        if (loop && volume > 0) gain.gain.setTargetAtTime(volume, now, 0.04);
         source.connect(gain);
-        gain.connect(ctx.destination);
-        source.onended = () => { stop(); ended(); };
+        gain.connect(loop && typeof shopTracks === "object" && shopTracks[name] && musicBus ? musicBus : master || ctx.destination);
+        source.onended = () => { stopped = true; cleanup(); ended(); };
         source.start();
       }).catch(() => {
         failed.add(name);
-        stop();
+        cleanup();
+        stopped = true;
         ended();
       });
       return {
         gain(value) {
           volume = value;
-          if (gain) gain.gain.setTargetAtTime(value, ctx.currentTime, .025);
+          if (gain && !stopped) gain.gain.setTargetAtTime(value, ctx.currentTime, .04);
         },
         stop,
       };
