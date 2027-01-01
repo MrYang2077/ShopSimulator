@@ -6,7 +6,7 @@ var M5 = document.querySelector("canvas"),
 function browserPlayer() {
   const bank = /* SHOP_BANK */{};
   const cache = new Map(), failed = new Set();
-  let ctx, master, musicBus;
+  let ctx, master;
   function setupBus() {
     if (master || !ctx) return;
     const comp = ctx.createDynamicsCompressor();
@@ -19,27 +19,6 @@ function browserPlayer() {
     master = ctx.createGain();
     master.gain.value = 1;
     master.connect(comp);
-
-    // 给单声道 BGM 补轻微立体声空间感（右声道 11ms 柔和微延迟 + 温暖低通）
-    musicBus = ctx.createGain();
-    const merger = ctx.createChannelMerger(2);
-    const delayR = ctx.createDelay(0.05);
-    delayR.delayTime.value = 0.011;
-    const warmR = ctx.createBiquadFilter();
-    warmR.type = "lowpass";
-    warmR.frequency.value = 3400;
-    const wetR = ctx.createGain();
-    wetR.gain.value = 0.28;
-    const dryR = ctx.createGain();
-    dryR.gain.value = 0.88;
-    musicBus.connect(merger, 0, 0);
-    musicBus.connect(dryR);
-    dryR.connect(merger, 0, 1);
-    musicBus.connect(delayR);
-    delayR.connect(warmR);
-    warmR.connect(wetR);
-    wetR.connect(merger, 0, 1);
-    merger.connect(master);
   }
   function load(name, loop) {
     const key = bank[name];
@@ -108,7 +87,7 @@ function browserPlayer() {
         gain.gain.setValueAtTime(loop ? 0.0001 : volume, now);
         if (loop && volume > 0) gain.gain.setTargetAtTime(volume, now, 0.04);
         source.connect(gain);
-        gain.connect(loop && typeof shopTracks === "object" && shopTracks[name] && musicBus ? musicBus : master || ctx.destination);
+        gain.connect(master || ctx.destination);
         source.onended = () => { stopped = true; cleanup(); ended(); };
         source.start();
       }).catch(() => {

@@ -1070,3 +1070,55 @@ node scripts/project.cjs 记录 "<改动和原因>" "<验证结果、存档影�
   - 更新 src/45-OpsLive.js
   - 更新 src/53-ShopAudio.js
   - 更新 src/90-Browser.js
+
+### 2027-01-02 05:50:42（北京时间） · 使用火山方舟 SeedAudio 1.5 重制全套 45 条真立体声游戏音频
+
+- 全部 45 条音频（10 首场景与营业 BGM、5 条柔和自然环境循环、10 条街头与厨房触发音效、20 条 UI 与经营反馈音效）改为火山方舟 SeedAudio 1.5 生成并完成母带制作（无缝等功率循环淡入淡出、环境音低通柔化与 -22 LUFS 温和响度、UI 零延迟修剪与响度均衡，44.1kHz 真立体声 MP3，总计 5.46 MB）；同时移除 src/90-Browser.js 中旧单声道 BGM 专用的右声道微延迟滤波，恢复原生立体声直通。全部 5 组 Node 回归测试通过。
+- 已构建网页与 Play.ts，生成演示，五组 Node 回归通过，已检查 dist 下五个试玩文件。
+- 与上次记录相比有 46 个文件变化，详见下方。
+  - 更新 cocos/assets/resources/audio/alert.mp3
+  - 更新 cocos/assets/resources/audio/arrive.mp3
+  - 更新 cocos/assets/resources/audio/bad.mp3
+  - 更新 cocos/assets/resources/audio/bike.mp3
+  - 更新 cocos/assets/resources/audio/birds.mp3
+  - 更新 cocos/assets/resources/audio/boil.mp3
+  - 更新 cocos/assets/resources/audio/car.mp3
+  - 更新 cocos/assets/resources/audio/cash.mp3
+  - 更新 cocos/assets/resources/audio/click.mp3
+  - 更新 cocos/assets/resources/audio/coffee.mp3
+  - 更新 cocos/assets/resources/audio/crowd.mp3
+  - 更新 cocos/assets/resources/audio/dishes.mp3
+  - 更新 cocos/assets/resources/audio/door.mp3
+  - 更新 cocos/assets/resources/audio/farm.mp3
+  - 更新 cocos/assets/resources/audio/fry.mp3
+  - 更新 cocos/assets/resources/audio/good.mp3
+  - 更新 cocos/assets/resources/audio/grill.mp3
+  - 更新 cocos/assets/resources/audio/hill.mp3
+  - 更新 cocos/assets/resources/audio/hire.mp3
+  - 更新 cocos/assets/resources/audio/launch.mp3
+  - 更新 cocos/assets/resources/audio/ledger.mp3
+  - 更新 cocos/assets/resources/audio/metro.mp3
+  - 更新 cocos/assets/resources/audio/night.mp3
+  - 更新 cocos/assets/resources/audio/open.mp3
+  - 更新 cocos/assets/resources/audio/order.mp3
+  - 更新 cocos/assets/resources/audio/page.mp3
+  - 更新 cocos/assets/resources/audio/pay.mp3
+  - 更新 cocos/assets/resources/audio/place.mp3
+  - 更新 cocos/assets/resources/audio/popup.mp3
+  - 更新 cocos/assets/resources/audio/prep.mp3
+  - 更新 cocos/assets/resources/audio/prize.mp3
+  - 更新 cocos/assets/resources/audio/qr.mp3
+  - 更新 cocos/assets/resources/audio/rain.mp3
+  - 更新 cocos/assets/resources/audio/remove.mp3
+  - 更新 cocos/assets/resources/audio/rotate.mp3
+  - 更新 cocos/assets/resources/audio/rush.mp3
+  - 更新 cocos/assets/resources/audio/scooter.mp3
+  - 更新 cocos/assets/resources/audio/seal.mp3
+  - 更新 cocos/assets/resources/audio/sign.mp3
+  - 更新 cocos/assets/resources/audio/street.mp3
+  - 更新 cocos/assets/resources/audio/summer.mp3
+  - 更新 cocos/assets/resources/audio/title.mp3
+  - 更新 cocos/assets/resources/audio/town.mp3
+  - 更新 cocos/assets/resources/audio/walk.mp3
+  - 更新 cocos/assets/resources/audio/wok.mp3
+  - 更新 src/90-Browser.js
