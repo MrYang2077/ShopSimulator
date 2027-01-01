@@ -1,9 +1,22 @@
 // Catalogue dimensions in metres. Composite tables share seat offsets with the path checker.
-const specialTables=["setGrill","setHall","setPrivate"];
+const specialTables=["setGrill","setHall"];
+const roomStyles={
+  setPrivate:["#a44033","#f5c885","#ffebbd"],
+  setBamboo:["#316655","#b0c577","#f6ecc5"],
+  setMoon:["#47415e","#d69b72","#f6d9d1"],
+  setHarbor:["#235875","#70b9ad","#fff3cd"]
+};
+const roomCatalog=Object.keys(roomStyles);
+function isDiningRoom(id){ return roomCatalog.includes(id); }
+function pairedChairs(columns,step,offset){
+  return [-offset,offset].flatMap(y=>Array.from({length:columns},(_,i)=>[(i-(columns-1)/2)*step,y]));
+}
 const feastChairs=[-.94,.94].flatMap(y=>[-.76,0,.76].map(x=>[x,y]));
 const tableSets = {
   setGrill:[-.77,.77].flatMap(y=>[-.46,.46].map(x=>[x,y])),
   setHall:feastChairs, setPrivate:feastChairs,
+  setBamboo:pairedChairs(2,.78,.8), setMoon:feastChairs, setHarbor:pairedChairs(4,.74,.95),
+  setPicnic:pairedChairs(2,.68,.7), setVelvet:pairedChairs(3,.66,.78),
   setSolo: [[0, 0.35]],
   setCafe: [[-0.61, 0], [0.61, 0]],
   setDiner: [[-0.34, -0.73], [0.34, -0.73], [-0.34, 0.73], [0.34, 0.73]],
@@ -12,7 +25,16 @@ const tableSets = {
 const extraTables = {
   setGrill:["四人自烤桌",2,2.15,2300,4],
   setHall:["大厅宴席桌",2.55,2.55,1880,6],
-  setPrivate:["独立包厢",3.05,2.8,3980,6],
+  setPrivate:["喜宴厅·6人",3.05,2.8,3980,6],
+  setBamboo:["竹影间·4人",2.5,2.5,2860,4],
+  setMoon:["月桂厅·6人",3.25,3,4680,6],
+  setHarbor:["海棠厅·8人",4,3.25,5890,8],
+  setPicnic:["田园长凳组",1.65,2.05,740,4],
+  setVelvet:["丝绒卡座组",2.2,2.25,1690,6],
+  marble:["白瓷圆桌",1.45,1.45,620],
+  jadeChair:["青瓷靠椅",.54,.56,155,1],
+  barrel:["鼓形皮凳",.5,.5,120,1],
+  caneBench:["竹编长凳",1.36,.5,225,2],
   setSolo: ["单人窗景桌组", 0.9, 1.25, 295, 1],
   setCafe: ["双人茶桌组", 1.7, 0.85, 550, 2],
   setDiner: ["四人卡座组", 1.5, 2.1, 1380, 4],
@@ -38,14 +60,15 @@ const extraDecor = {
   lucky: ["招财猫", 0.58, 0.58, 168],
 };
 Object.assign(Qt, extraTables, extraDecor);
-const seatingCatalog = ["set2", "set4", "setSolo", "setCafe", "setSix",
+const seatingCatalog = ["setPicnic","setVelvet","marble","jadeChair","barrel","caneBench",
+  "set2", "set4", "setSolo", "setCafe", "setSix",
   "table", "round", "bistro", "communal", "windowDesk",
   "chair", "weave", "stool", "squareSeat", "tallSeat",
   "bench", "booth", "setDiner", "loveSeat", "pouf"];
 const decorCatalog = ["plant", "screen", "mat", "lamp", "flowers",
   "chalk", "library", "fish", "lantern", "orange",
   "radio", "bloom", "lucky", "counter", "pass"];
-const standaloneTables = new Set(["table", "round", "bistro", "communal", "windowDesk"]);
+const standaloneTables = new Set(["marble","table", "round", "bistro", "communal", "windowDesk"]);
 const isDecoration = id => !!extraDecor[id] || ["plant", "screen", "mat", "lamp"].includes(id);
 for (const name of [...Object.keys(tableSets), "bistro", "pouf", "orange", "lantern", "tallSeat"]) fo.add(name);
 
@@ -76,41 +99,116 @@ function shopCollection(id, tools) {
     const list = [[0,0,() => table(id==="setSix"?2.23:1.38,0.83)]];
     if (id==="setGrill") list[0][2]=()=>{
       table(1.86,.92);
+      if(tools.tableKit)return;
       B(0,0,.81,.96,.58,.06,dark,ink);
       for(let i=-3;i<=3;i++)B(.12*i,0,.87,.03,.51,.015,trim);
       for (let i of [-1,1])C(i*.7,0,.82,.116,.04,cream,red);
     };
-    if (id==="setHall"||id==="setPrivate") {
+    if (id==="setHall" || isDiningRoom(id)) {
+      const [wall,rail,linen]=roomStyles[id]||roomStyles.setPrivate;
+      const radius=id==="setBamboo" ? .68:.91;
       list[0][2]=()=>{
-        C(0,0,0,.35,.68,leg); C(0,0,.68,.94,.13,"#963a32","#ce5140");
-        C(0,0,.81,.51,.05,sun,cream);
-        for(const [x,y] of feastChairs) C(x*.58,y*.6,.817,.103,.026,cream);
-        herb(0,0,.87,.14);
+        if(id==="setHarbor") table(2.88,1.05);
+        else {
+          C(0,0,0,.35,.68,leg); C(0,0,.68,radius,.13,wall,linen);
+          C(0,0,.81,radius*.55,.05,rail,cream);
+        }
+        for(const [x,y] of tableSets[id]) C(x*(id==="setHarbor"?1:.62),y*.55,.84,.105,.026,cream);
+        if(!tools.tableKit) herb(0,0,.87,.14);
+        else if(id!=="setHarbor") tools.tableKit(0,.87);
       };
-      if(id==="setPrivate")for(const side of [-1,1]){
-        list.push([side*1.39,0,()=>{
-          B(side*1.39,0,0,.09,2.7,1.52,"#ae583e",sun);
-          for(let j=-3;j<=3;j++) B(side*1.39,j*.36,.3,.115,.29,1.09,"#f3bd85",cream);
-        }]);
-        list.push([0,side*1.32,()=>{
-          for(let j of [-1,1]) B(j*.94,side*1.32,0,.88,.08,1.04,"#b95b46",sun);
-        }]);
+      // 背墙完整绘制，近侧降低到窗台高度。两端各留一米宽门洞。
+      if(isDiningRoom(id)){
+        B(0,0,.005,w,d,.035,wall,linen);
+        B(0,0,.04,w-.3,d-.3,.014,rail,rail);
+        for(const side of [-1,1]){
+          const x=side*(w/2-.052), y=side*(d/2-.052);
+          list.push([x,0,()=>{
+            const tall=order([x,0],[0,0])<0, h=tall?1.63:.34;
+            B(x,0,.03,.104,d,h,wall,rail);
+            for(let j=-2;j<=2;j++){
+              const v=j*d/5;
+              B(x,v,.12,.117,d*.158,h-.13,rail,linen);
+              if(tall) {
+                if(id==="setMoon") C(x-side*.07,v,.83,.087,.25,linen,rail);
+                else for(let k=-1;k<=1;k++) B(x,v+k*.115,.36,.125,.032,1.18,wall);
+              }
+            }
+            B(x,0,h,.135,d,.08,wall,rail);
+          }]);
+          list.push([0,y,()=>{
+            const high=order([0,y],[0,0])<0, h=high?1.56:.3;
+            for(const sign of [-1,1]){
+              const span=w/2-.5;
+              B(sign*(.5+span/2),y,0,span,.104,h,wall,rail);
+              B(sign*.535,y,0,.085,.12,h+.1,rail,linen);
+              if(high)B(sign*(.5+span/2),y,.39,span-.22,.125,.95,linen,rail);
+            }
+            if(high){
+              B(0,y,h,1.34,.14,.12,wall,rail);
+              B(0,y,h-.18,.65,.16,.19,rail,linen);
+            }
+          }]);
+        }
       }
     }
     if (id==="setSolo") {
       list[0] = [0,-0.29,()=>{
         B(0,-0.3,0,0.65,0.13,0.74,leg);
         B(0,-0.3,0.72,0.87,0.56,0.1,leg,wood);
+        if(tools.tableKit)return tools.tableKit(-.3);
         cup(-0.18,-0.28,0.825);
         herb(0.21,-0.4,0.83,0.11);
       }];
     }
     if (id==="setCafe") list[0][2] = () => table(0.73,0.73,true);
-    if (id==="setDiner") {
+    if(id==="setPicnic" || id==="setVelvet"){
+      const picnic=id==="setPicnic";
+      list[0][2]=()=>table(w-.12,.77);
+      for(const side of [-1,1]){
+        const y=side*(picnic ? .7:.78);
+        list.push([0,y,()=>{
+          if(picnic) {
+            for(const x of [-.55,.55])B(x,y,0,.11,.33,.42,dark);
+            for(const v of [-.1,.1])B(0,y+v,.42,1.55,.185,.085,"#b4703b","#e5ab62");
+          } else {
+            B(0,y,.06,2.14,.53,.41,"#602f47","#c36a76");
+            B(0,y+side*.25,.43,2.14,.14,.67,"#923e57","#f4b599");
+            for(const x of [-.66,0,.66]){
+              B(x,y,.47,.63,.46,.08,"#ba5764","#e89383");
+              B(x,y+side*.19,.58,.61,.095,.44,"#b84d67","#de7e80");
+            }
+          }
+        }]);
+      }
+    } else if (id==="setDiner") {
       for (const side of [-1,1]) list.push([0,side*0.73,()=>sofa(side*0.73,side,1.45)]);
     } else for (const [x,y] of tableSets[id])
       list.push([x,y,()=>id==="setCafe"?cushion(x,y):chair(x,y,Math.sign(y),true)]);
     list.sort(order).forEach(item=>item[2]());
+    return;
+  }
+  if(id==="marble"){
+    C(0,0,0,.38,.075,ink); C(0,0,.075,.145,.62,teal);
+    C(0,0,.695,.715,.105,"#be9055","#fbf5e7");
+    C(0,0,.8,.43,.02,"#cbded5");
+    if(tools.tableKit)tools.tableKit();else herb(0,0,.83,.17);
+    return;
+  }
+  if(id==="jadeChair"){
+    feet(w,d,.42); B(0,0,.42,.52,.48,.1,teal,"#a4cdaf");
+    for(const x of [-.19,.19])B(x,-.22,.48,.045,.05,.48,teal);
+    B(0,-.22,.78,.535,.095,.19,teal,cream);
+    return;
+  }
+  if(id==="barrel"){
+    C(0,0,0,.207,.45,"#9d4d33"); C(0,0,.1,.22,.04,sun);
+    C(0,0,.38,.235,.04,sun); C(0,0,.42,.245,.115,"#aa482c","#ed9670");
+    return;
+  }
+  if(id==="caneBench"){
+    feet(w,d,.39); B(0,0,.39,w,d,.09,teal,wood);
+    for(let i=-6;i<=6;i++)B(i*.1,0,.48,.065,.49,.029,leg,cream);
     return;
   }
   if (id==="bistro") return table(w,d,true);
@@ -125,6 +223,7 @@ function shopCollection(id, tools) {
   if (id==="windowDesk") {
     for (const i of [-1,1]) B(i*0.69,0,0,0.09,0.43,0.79,dark);
     B(0,0,0.79,w,d,0.105,leg,wood);
+    if(tools.tableKit)tools.tableKit(0,.9);
     herb(-0.6,0,0.9,0.13);
     cup(0.45,0,0.9);
     return;
@@ -264,7 +363,18 @@ function collectionPlan(g,id,w,d,style){
   const edge="#86462c", leafy="#709347";
   function box(x,y,u,v,color) {rect(x-u/2,y-v/2,u,v,color,0.045,edge,0.021)}
   function disk(x,y,r,col) {dot(x,y,r,col,r,edge,0.019)}
-  if (tableSets[id] || standaloneTables.has(id)) {
+  if(isDiningRoom(id)){
+    const [wall,rail,linen]=roomStyles[id];
+    box(0,0,a,b,linen);
+    for(const side of [-1,1]){
+      box(side*(a/2-.06),0,.12,b,wall);
+      for(const sign of [-1,1])box(sign*(a+1)/4,side*(b/2-.06),(a-1)/2,.12,rail);
+    }
+    if(id==="setHarbor")box(0,0,2.86,1.02,wall);
+    else disk(0,0,id==="setBamboo" ? .68 : .91,wall);
+    disk(0,0,.37,rail);
+    for(const [x,y] of tableSets[id])box(x,y,.48,.45,cream);
+  } else if (tableSets[id] || standaloneTables.has(id)) {
     const layout=tableSets[id];
     if (layout) for (const [x,y] of layout) {
       if(id==="setCafe") disk(x,y,0.227,trim);
@@ -275,13 +385,14 @@ function collectionPlan(g,id,w,d,style){
       }
     }
     const y=id==="setSolo"?-0.29:0;
-    if(id==="setCafe"||id==="bistro") disk(0,y,0.356,wood);
+    if(id==="marble")disk(0,y,.7,"#faf7ec");
+    else if(id==="setCafe"||id==="bistro") disk(0,y,0.356,wood);
     else box(0,y,a-0.07,layout?(id==="setSolo"?0.56:0.85):b-0.04,wood);
     disk(-0.133,y,0.094,cream);disk(0.113,y,0.081,accent);
   } else if (l2(id)[4]) {
-    if(["pouf","weave","tallSeat"].includes(id)) disk(0,0,a*0.464,id==="tallSeat"?"#da6c54":cream);
+    if(["barrel","pouf","weave","tallSeat"].includes(id)) disk(0,0,a*0.464,id==="tallSeat"?"#da6c54":cream);
     else box(0,0,a-0.035,b-0.035,id==="squareSeat"?wood:cream);
-    if(id==="loveSeat" || id==="weave") box(0,-b*0.375,a*0.87,0.11,trim);
+    if(id==="jadeChair" || id==="loveSeat" || id==="weave") box(0,-b*0.375,a*0.87,0.11,trim);
     if(id==="loveSeat") line([[0,-b*0.29],[0,b*0.42]],accent,0.035);
     if(id==="pouf") disk(0,0,0.055,accent);
   } else if (id==="orange") {

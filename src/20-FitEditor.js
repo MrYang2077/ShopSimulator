@@ -7,7 +7,6 @@ var F4 = (t) => JSON.parse(JSON.stringify(t)),
         l = h3(i, s),
         a = e.length ? P4(e) : ["counter", "sink", "fridge"],
         c = [],
-        h = [],
         f = 0,
         d = 0,
         u = 0,
@@ -47,7 +46,7 @@ var F4 = (t) => JSON.parse(JSON.stringify(t)),
             (o.dirty = !0));
         },
         Z = (L) => {
-          O() || (c.push(T()), c.length > 40 && c.shift(), (h.length = 0), (l.draft = L), z());
+          O() || (c.push(T()), c.length > 40 && c.shift(), (l.draft = L), z());
         },
         furnish = (selected) => {
           if (O()) return;
@@ -69,6 +68,7 @@ var F4 = (t) => JSON.parse(JSON.stringify(t)),
           const pickup=plan.pieces.some(pc=>pc.id==="pass")?"出餐台":"收银台";
           const meters=n=>n.toFixed(1)+" 米";
           const note=[
+            ...(i.venture?.service==="buffet" ? [buffetStations(plan,flow).length+" 个自取台 · 装修「后厨」可增设，按摆放顺序分区"] : []),
             seats ? "可用座位 "+seats+" 个" : "暂无堂食座位，建议外带",
             "入口到收银台 "+meters(walks.line),
             "员工从各工位到"+pickup+"平均 "+meters(walks.cook),
@@ -79,15 +79,20 @@ var F4 = (t) => JSON.parse(JSON.stringify(t)),
           o.popup(N0[plan.style]+" · 布局与动线",note.join("\n"),
             ["查看动线与站位",R],["换一套摆法",()=>furnish()],["继续装修",()=>{}]);
         },
-        V = (L, G) => {
+        undo = () => {
           if (O()) return;
-          let $ = L.pop();
-          if (!$) return o.toast("没有更多记录");
-          (G.push(T()), (l.draft = $), z());
+          if (!c.length) return o.toast("没有更多记录");
+          l.draft=c.pop();
+          z();
+        },
+        clearDraft = () => {
+          if(O())return;
+          o.popup("确定清空整店草图？","所有楼层的家具、设备、房间和分区都会清空。可点撤销恢复，确认施工前不影响已完工布局。",
+            ["取消",()=>{}],["确认清空",()=>Z(I8()),"#a64e33"]);
         },
         _ = (L, G = -1) => {
           if (O()) return;
-          if (y && isServiceTop(L.id)) L = T8(r, T(), L, G, 0.13);
+          if (y && (isServiceTop(L.id)||isDiningRoom(L.id))) L = T8(r, T(), L, G, 0.13);
           let $ = (a1) => {
               ((w = L), (p = G), (M = a1), (o.dirty = !0));
             },
@@ -111,7 +116,7 @@ var F4 = (t) => JSON.parse(JSON.stringify(t)),
           if (O()) return;
           if (w && w.turn !== candidate.turn) o.audio?.cue("rotate");
           const raw = candidate;
-          if (y && isServiceTop(candidate.id)) candidate = T8(r, T(), candidate, index, 0.13);
+          if (y && (isServiceTop(candidate.id)||isDiningRoom(candidate.id))) candidate = T8(r, T(), candidate, index, 0.13);
           v = candidate !== raw;
           const cut = _6(T(), candidate, index);
           w = cut?.door || candidate;
@@ -126,7 +131,7 @@ var F4 = (t) => JSON.parse(JSON.stringify(t)),
         },
         C = () => {
           if (O()) return;
-          let L = [["清空草图", () => Z(I8()), "#a64e33"]];
+          let L = [["清空草图", clearDraft, "#a64e33"]];
           if(i.venture?.service)L.push(["套用"+serviceName(i.venture.service)+"布局",()=>furnish(T().style)]);
           (l.original && L.push(["恢复接手时的装修", () => Z(F4(l.original))]),
             l.built && L.push(["恢复已施工布局", () => Z(F4(l.built))]),
@@ -281,8 +286,8 @@ ${L.total < 0 ? "净返还" : "合计"} ` +
           (u1(12, 139, 54, 32, "复位", () => {
             x = {...Y0(),spin:r.level?3:0};
           }),
-            u1(300, 139, 55, 32, "撤销", () => V(c, h), "white", c.length ? D : q),
-            u1(363, 139, 56, 32, "重做", () => V(h, c), "white", h.length ? D : q),
+            u1(300, 139, 55, 32, "撤销", undo, "white", c.length ? D : q),
+            u1(363, 139, 56, 32, "重做", clearDraft, "white", r1),
             w ||
               (u1(74, 139, 42, 32, "\u2212", () => m1(1 / 1.35), "white", X, 20),
               u1(124, 139, 42, 32, "＋", () => m1(1.35), "white", X, 19)),
@@ -352,7 +357,7 @@ ${L.total < 0 ? "净返还" : "合计"} ` +
               40,
               35,
               M ? "×" : "✓",
-              () => (M ? o.toast(M, "warn") : _(w, p)),
+              () => (M ? z() : _(w, p)),
               M ? r1 : D,
               "white",
               22,
@@ -389,10 +394,11 @@ ${L.total < 0 ? "净返还" : "合计"} ` +
                   "fridge",
                   "rack",
                   "bin",
-                  ...(!e.length ? ["pass"] : []),
+                  ...(!e.length || i.venture?.service==="buffet" ? ["pass"] : []),
                   ...a.filter((id) => id.startsWith("gear:")),
                 ],
                 building.area>=largeMinArea ? [...specialTables, ...seatingCatalog] : seatingCatalog,
+                roomCatalog,
                 ["wall", "door", "water", "power"],
                 decorCatalog,
               ];
@@ -402,9 +408,9 @@ ${L.total < 0 ? "净返还" : "合计"} ` +
               414,
               36,
               !e.length
-                ? ["通用", "设备", "桌椅", "建材", "装饰"]
+                ? ["通用", "设备", "桌椅", "房间", "建材", "装饰"]
                 : counterOnly(e)
-                  ? ["必备", "吧台", "桌椅", "建材", "装饰"]
+                  ? ["必备", "吧台", "桌椅", "房间", "建材", "装饰"]
                   : Xt,
               d,
               (t1) => {
@@ -420,6 +426,7 @@ ${L.total < 0 ? "净返还" : "合计"} ` +
                 s1 = $ + 49;
               this.box(i1, s1, Y - 4, 76, 10, o1?.id === t1 ? l1 : "white", o1?.id === t1 ? D : "");
               let [c1] = l2(t1);
+              if (t1==="pass" && i.venture?.service==="buffet") c1="自助取餐台";
               (G.save(),
                 G.translate(i1 + (Y - 4) / 2, this.y + s1 + 20),
                 shopThumbnail(G, t1, L.style, Y - 8, 36),
@@ -559,7 +566,7 @@ ${L.total < 0 ? "净返还" : "合计"} ` +
               u1(310, U, 107, 35, "重置布局", C, "white", r1, 13);
             } else
               (this.text(
-                d === 3
+                d === 3 ? "整间摆放 · 至少一扇门通向前厅" : d === 4
                   ? "拖两端改长度，拖内门到隔断上开门"
                   : !e.length
                     ? "先试摆，选品后再核对必备设备"
@@ -616,7 +623,7 @@ ${L.total < 0 ? "净返还" : "合计"} ` +
                   K0(G, W + 23, this.y + H + 5, 49, N, 0),
                   G.save(),
                   G.translate(W + 48, this.y + H + 28),
-                  shopThumbnail(G, i.venture?.service==="buffet"?"setGrill":i.venture?.service==="banquet"?"setHall":fitThemes[N].tables[0], N, 57, 40),
+                  shopThumbnail(G, i.venture?.service==="buffet"?(buffetType(i)==="grill"?"setGrill":"set4"):i.venture?.service==="banquet"?"setHall":fitThemes[N].tables[0], N, 57, 40),
                   G.restore(),
                   this.text(j, W + 48, H + 65, 14, L.style === N ? D : X, "center"),
                   this.text(K(K6[N]) + "/㎡", W + 48, H + 82, 12, q, "center"),

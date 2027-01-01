@@ -520,7 +520,8 @@ function shopFigure(g, cam, person, time) {
       const trayBias = front < 0 ? -0.34 : 0.065;
       ball(0,0.3,0.607+base,0.243,0.035,"#984937",trayBias);
       ball(0,0.3,0.648+base,0.176,0.066,ivory,trayBias+0.025);
-      ball(0,0.31,0.702+base,0.135,0.03,"#e68742",trayBias+0.052);
+      const section=person.rounds?.[person.round];
+      ball(0,0.31,0.702+base,0.135,section==="饮料" ? .16 : .04,section==="甜品"?"#efa9be":"#e68742",trayBias+0.052);
       ball(0.049,0.33,0.733+base,0.044,0.019,"#719740",trayBias+0.08);
     } else {
       const bagBias = front < 0 ? -0.26 : 0.22;
@@ -571,7 +572,7 @@ function opsTrailPoint(lead, backDist) {
 
 function renderShop(g, cam, shape, layout, opt = {}) {
   const { m, pixel, depth, rect: q } = cam,
-    { dot, poly, line } = shopArt(g);
+    { dot, poly, line, rect } = shopArt(g);
   g.save();
   g.beginPath();
   g.rect(q.left, q.top, q.width, q.height);
@@ -586,10 +587,10 @@ function renderShop(g, cam, shape, layout, opt = {}) {
       : 1;
     return -0.24 * t4(dOut / 0.43, 0, 1);
   };
-  const visitors = live && opt.s?.ops?.phase === "open" ? live.actors.filter(a => !a.outside && onStorey(shape,a.pt[0]) && !(shape.level===2&&a.streetNormal)).map(a => {
+  const visitors = live && opt.s?.ops?.phase === "open" ? live.actors.filter(a => !a.outside && (onStorey(shape,a.pt[0]) || a.refilling && onStorey(shape,a.chair.stand[0])) && !(shape.level===2&&a.streetNormal)).map(a => {
     const seatObj = a.chair ? layout.pieces[a.chair.index] : null;
     const seat = a.sit > 0 && seatObj ? opsSeatPosition(a,layout) : null;
-    const mix = a.sit*a.sit*(3-2*a.sit);
+    const sit=a.sit||0, mix = sit*sit*(3-2*sit);
     const pt = a.pt.map((v,i) => (seat ? v + (seat[i]-v)*mix : v) + (1-mix)*(a.offset?.[i] || 0));
     return {...a, pt, tallSeat: seatObj?.id === "tallSeat", z: seat ? 0 : sidewalkZ(pt)};
   }) : [];
@@ -599,12 +600,13 @@ function renderShop(g, cam, shape, layout, opt = {}) {
     lead.party.forEach((chair, i) => {
       const shirt = companionShirts[(lead.id + i) % companionShirts.length];
       const face = (lead.face + 2 + i * 3) % 16;
-      if (lead.seated || lead.sit > 0.35) {
+      if (lead.seated || lead.sit > 0.35 || lead.refilling) {
         const pt = opsSeatPosition({ chair }, layout);
         visitors.push({
           ...lead, chair, pt, party: null, face, shirt,
+          ...(lead.refilling ? { seated:true, sit:1, meal:true, carry:false, streetNormal:null, walking:false, motion:0 } : {}),
           yaw: null, facing: opsVector(pt, chair.table || lead.chair?.table || lead.pt),
-          alpha: Math.min(lead.alpha, lead.sit || 1), z: 0,
+          alpha: lead.refilling ? 1 : Math.min(lead.alpha, lead.sit || 1), z: 0,
         });
       } else {
         const trail = opsTrailPoint(lead, 0.46 * (i + 1));
@@ -623,6 +625,8 @@ function renderShop(g, cam, shape, layout, opt = {}) {
     const people = visitors.filter(a => a.streetNormal && (depth(a.streetNormal)<0) === far);
     if (shape.level!==2 && far === (cam.c < 0)) for (const ped of live?.peds || [])
       people.push({ ...ped, pt:[ped.x,ped.y], z:-0.24, facing:[ped.dir,0], walking:true, kind:"ped" });
+    if (shape.level!==2 && far === (depth([0,1])<0) && opt.s?.ops?.phase==="open")
+      for (const ev of live?.visitQueue || []) if (ev.waiter) people.push(ev.waiter);
     people.sort((a,b) => depth(a.pt)-depth(b.pt));
     for (const person of people) shopFigure(g,cam,person,now);
   };
@@ -749,14 +753,15 @@ function renderShop(g, cam, shape, layout, opt = {}) {
           Math.hypot(pc.x - tablePt[0], pc.y - tablePt[1]) < 0.08 &&
           (standaloneTables.has(pc.id) || isBareBar(pc.id) || pc.id.startsWith("set")),
       );
-      const plateZ = tableObj && isBareBar(tableObj.id) ? 0.78 : 0.639;
+      const plateZ = isDiningRoom(tableObj?.id) ? .89 : tableObj && isBareBar(tableObj.id) ? 0.78 : 0.639;
+      const course=who.courses?.[who.servedCourse]?.name;
       const plateDepth = tableObj
         ? Math.max(depth(place), depth([tableObj.x, tableObj.y]) + 0.002)
         : depth(place) + 0.002;
-      list.push({ depth: plateDepth, plate: { place, z: plateZ } });
+      list.push({ depth: plateDepth, plate: { place, z: plateZ, course } });
       // 多菜/火锅/烤肉/多人聚餐在桌中央额外摆一盘共享主菜或锅底，画面更丰盛
       const tKey = Math.round(tablePt[0] * 10) + "," + Math.round(tablePt[1] * 10);
-      if (!centerServed.has(tKey) && ((who.ev?.itemCount || 1) >= 2 || who.ev?.hasSeasoning || who.party?.length)) {
+      if (who.service!=="buffet" && !centerServed.has(tKey) && ((who.ev?.itemCount || 1) >= 2 || who.ev?.hasSeasoning || who.party?.length)) {
         centerServed.add(tKey);
         const centerDepth = tableObj
           ? Math.max(depth(tablePt), depth([tableObj.x, tableObj.y]) + 0.0025)
@@ -767,9 +772,17 @@ function renderShop(g, cam, shape, layout, opt = {}) {
   }
   // 按实际出单状态在出餐台/吧台上摆放餐盘、外带袋或外卖待取餐包，无单时台面保持干净。
   const stagedByPiece = new Map();
+  const buffet = opt.s?.venture?.service==="buffet" ? buffetType(opt.s) : null;
+  if(buffet) {
+    const flow=opt.edit ? (opt.fitMarks?.[0]===layout ? opt.fitMarks[1] : null) : live?.flow;
+    const indices=flow ? buffetStations(layout,flow).map(st=>st.index) :
+      layout.pieces.map((pc,i)=>pc.id==="pass"?i:-1).filter(i=>i>=0);
+    buffetCounterKinds(opt.s,indices.length).forEach((label,i)=>stagedByPiece.set(indices[i],label));
+  }
   if (live && opt.s?.ops?.phase === "open") {
     const addStage = (idx, kind) => {
       if (idx == null || idx < 0) return;
+      if (buffet) return;
       let arr = stagedByPiece.get(idx);
       if (!arr) stagedByPiece.set(idx, (arr = []));
       if (arr.length < 4) arr.push(kind);
@@ -809,11 +822,20 @@ function renderShop(g, cam, shape, layout, opt = {}) {
     } else if (item.plate) {
       const [tx, ty] = pixel(item.plate.place, item.plate.z);
       dot(tx, ty, m * 0.154, "#fffae1", m * 0.089, "#93532f", 0.7);
-      dot(tx, ty - m * 0.02, m * 0.112, "#dc7836", m * 0.068);
+      if(item.plate.course==="饮品"){
+        rect(tx-m*.085,ty-m*.25,m*.17,m*.25,"#d4814b",m*.04,"#fff5ce",.7);
+      } else dot(tx, ty - m * 0.02, m * 0.112, item.plate.course==="甜品"?"#efa7ac":"#dc7836", m * 0.068);
       dot(tx + m * 0.024, ty - m * 0.052, m * 0.051, "#82ad47", m * 0.031);
     } else if (item.who) {
       const { pt, worker } = item.who;
       const [x,y] = pixel(pt, item.who.z || 0);
+      if(item.who.state==="boiling"){
+        const [tx,ty]=pixel(item.who.chair.table,.9);
+        for(let j=-1;j<=1;j++){
+          const t=(now/1200+j*.33)%1;
+          dot(tx+j*m*.12,ty-m*t*.55,m*.06,"#fffbe4ae",m*.1);
+        }
+      }
       if(item.who.state==="grilling"){
         const [tx,ty]=pixel(item.who.chair.table,.72);
         for(let j=-1;j<=1;j++){
@@ -827,11 +849,11 @@ function renderShop(g, cam, shape, layout, opt = {}) {
     } else {
       g.save();
       if (opt.preview) g.globalAlpha = 0.57;
-      shopFixture(g, cam, item.obj, layout.style, item.index, item.obj.id==="pass"&&opt.s?.venture?.service==="buffet"?"buffet":stagedByPiece.get(item.index));
+      shopFixture(g, cam, item.obj, layout.style, item.index, stagedByPiece.get(item.index),buffet);
       g.restore();
     }
   }
-  if (opt.preview) shopFixture(g, cam, current, layout.style, opt.selected);
+  if (opt.preview) shopFixture(g, cam, current, layout.style, opt.selected,undefined,buffet);
   if (current) {
     const tone = opt.bad ? "#f04436" : "#42a556",
       loop = floor(current, 0.04);

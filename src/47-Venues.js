@@ -268,7 +268,7 @@ function openMall(p,floor,view){
 }
 
 function serviceName(mode){return mode==="buffet"?"自助餐":mode==="banquet"?"酒席":"普通经营";}
-function diningRule(mode){return mode==="buffet"?"按位收费 · 出餐台自取 · 桌边自烤":"按六人桌收费 · 大厅与包厢整桌接待";}
+function diningRule(mode){return mode==="buffet"?"统一票价 · 分区取餐 · 可多次往返":"按桌收费 · 按桌型迎客 · 分批上菜";}
 function servicePortions(mode){return mode==="buffet"?2:mode==="banquet"?6:1;}
 function diningPrice(d){return Math.round(menuDefaultPrice(d.k,d.slot)*servicePortions(d.service));}
 function serviceDish(d,mode){
@@ -287,39 +287,44 @@ function clearDining(v,s){
     if(item?.service)v5(s).menu[key]=serviceDish(item);
   }
   delete v.service;
+  delete v.diningRate;
+  delete v.buffetType;
 }
 function diningSeats(mode,layout,flow){
   const valid=flow.stations.filter(st=>st.seat&&!st.reason&&st.stand);
   if(!mode)return valid;
+  if(mode==="buffet")return valid.filter(st=>st.table);
   const counts=new Map();
-  for(const st of valid)counts.set(st.index,(counts.get(st.index)||0)+1);
-  return valid.filter(st=>{
-    const id=layout.pieces[st.index].id;
-    return mode==="buffet"?id==="setGrill":(id==="setHall"||id==="setPrivate")&&counts.get(st.index)===6;
-  });
+  for(const st of valid)if(st.table){
+    const key=st.table.join(",");
+    counts.set(key,(counts.get(key)||0)+1);
+  }
+  return valid.filter(st=>st.table && counts.get(st.table.join(","))>=2);
 }
 function checkDining(s,lot,layout,flow){
   const mode=s.venture?.service;
   if(!mode)return "";
   if(lot.area<largeMinArea)return "自助餐与酒席需要至少 120㎡";
-  if(s.venture.active||s.venture.dishes.length!==1||s.venture.dishes[0]!== (mode==="buffet"?35:38))
+  const main=mode==="buffet" ? buffetTypes[buffetType(s)].main : 38;
+  if(s.venture.active || s.venture.dishes[0]!==main || s.venture.dishes.some(k=>!p2(lot).allowed(k)))
     return "请在选品里核对大店方案";
   if(!layout||!flow)return "";
   const ids=diningSeats(mode,layout,flow).map(st=>layout.pieces[st.index].id);
   if(mode==="buffet"){
-    if(!flow.stations.some(st=>layout.pieces[st.index].id==="pass"&&st.customer&&!st.reason))return "请留出可供顾客自取的出餐台";
-    if(!ids.length)return "请布置可入座的四人自烤桌";
-  }else if(!ids.includes("setHall")||!ids.includes("setPrivate"))return "大厅宴席桌、独立包厢各需至少一组，六个座位都要能入座";
+    if(!buffetStations(layout,flow).length)return "请留出可供顾客自取的出餐台";
+    if(!ids.length)return "请布置可入座的自助餐桌椅";
+  }else if(!ids.length)return "请布置至少一张有两席可用的餐桌或包厢";
   return "";
 }
-function diningDraft(lot,mode,style=0){
-  const dishes=[mode==="buffet"?35:38];
-  const plan=autoShopLayout({venture:{dishes,service:mode}},lot,dishes,style);
-  return plan || {...originalDiningDraft(lot,mode),style};
+function diningDraft(lot,mode,style=0,type="grill"){
+  const dishes=[mode==="buffet"?buffetTypes[type].main:38];
+  const plan=autoShopLayout({venture:{dishes,service:mode,buffetType:type}},lot,dishes,style);
+  return plan || {...originalDiningDraft(lot,mode,type),style};
 }
 // 旧存档的空白大店预设只用于识别未手改的布局与特殊铺形兜底。
-function originalDiningDraft(lot,mode){
-  const shape=T3(lot),plan=I8(),k=mode==="buffet"?35:38;
+function originalDiningDraft(lot,mode,type="grill"){
+  const shape=T3(lot),plan=I8(),k=mode==="buffet"?buffetTypes[type].main:38;
+  const table=type==="grill"?"setGrill":"set4";
   const width=shape.stair?.w||shape.w;
   function add(id,x,y,turn=0){
     const pc={id,x,y,turn};
@@ -336,16 +341,16 @@ function originalDiningDraft(lot,mode){
     const count=Math.max(1,Math.floor(width/dx));
     for(let y=start?2.2:Math.min(5.55,shape.h-2.1);y<=shape.h-1.9;y+=dy){
       for(let i=0;i<count;i++){
-        const id=mode==="buffet"?"setGrill":(i===count-1&&(!shape.stair||start)?"setPrivate":"setHall");
+        const id=mode==="buffet"?table:(i===count-1&&(!shape.stair||start)?"setPrivate":"setHall");
         add(id,start+width*(i+.5)/count,y);
       }
     }
   }
   // 窄面宽或削角铺可能只容得下一排桌子，补齐缺失桌型时仍按真实轮廓查碰撞。
-  const must=mode==="buffet"?["setGrill"]:["setHall","setPrivate"];
+  const must=mode==="buffet"?[table]:["setHall","setPrivate"];
   for(const id of must){
     if(plan.pieces.some(pc=>pc.id===id))continue;
-    const replace=plan.pieces.filter(pc=>specialTables.includes(pc.id));
+    const replace=plan.pieces.filter(pc=>specialTables.includes(pc.id)||isDiningRoom(pc.id));
     if(replace.length>1){
       for(const pc of replace){
         const idx=plan.pieces.indexOf(pc);
@@ -358,28 +363,34 @@ function originalDiningDraft(lot,mode){
   }
   return plan;
 }
-function chooseDining(s,lot,mode){
+function chooseDining(s,lot,mode,type="grill"){
   const v=_1(s);
-  if(!s.sign||!canPlanOpening(s)||s.done)return "请在开业前选择经营模式";
+  const betweenDays=v.service==="buffet" && mode==="buffet" && s.ops?.phase==="prep";
+  if(!s.sign||(!canPlanOpening(s)&&!betweenDays)||s.done)return "请在开业前选择经营模式";
   if(v.active)return "加盟店需遵循品牌经营方案";
   if(mode&&lot.area<largeMinArea)return "总面积满 120㎡ 才能开大店";
-  const k=mode==="buffet"?35:38;
+  const k=mode==="buffet"?buffetTypes[type]?.main:38;
+  if(k===undefined)return "请先选择自助类型";
   if(mode&&!p2(lot).allowed(k))return "该租约不允许此类热食";
-  const previous=v.service;
+  const previous=v.service, oldType=buffetType(s), currentRate=previous==="buffet"?diningRate(s):0, extras=previous==="buffet" ? v.dishes.slice(1).filter(id=>id!==k) : [];
   clearDining(v,s);
   if(!mode)return "";
-  v.service=mode;v.dishes=[k];j0(s);
+  v.service=mode;
+  v.dishes=mode==="buffet"?[k,...extras]:[k];
+  if(mode==="buffet")v.buffetType=type;
+  v.diningRate=mode==="buffet" && currentRate || diningPrice({k,slot:0,service:mode});
+  j0(s);
   q1(s,"选品/"+k,"经营"+serviceName(mode),diningRule(mode));
   const first=serviceDish(v5(s).menu[D8(k,0)]??N8(k,0),mode);
-  s7(s,{...first,live:true});
+  s7(s,{...first,live:true,soldOut:false});
   const room=h3(s,lot);
   if(!room.built && !h5(s)){
     const {style,pieces,zones}=room.draft;
     const unzoned=!Object.keys(zones).length;
     const untouched=previous && (unzoned
       ? JSON.stringify(pieces)===JSON.stringify(originalDiningDraft(lot,previous).pieces)
-      : JSON.stringify(room.draft)===JSON.stringify(diningDraft(lot,previous,style)));
-    if((!pieces.length && unzoned) || untouched) room.draft=diningDraft(lot,mode,style);
+      : JSON.stringify(room.draft)===JSON.stringify(diningDraft(lot,previous,style,oldType)));
+    if((!pieces.length && unzoned) || untouched) room.draft=diningDraft(lot,mode,style,type);
   }
   return "";
 }
@@ -396,14 +407,15 @@ function largeDiningPage(page){
         page.box(15,y,402,180,15,i?"#fff0e5":"#eaf4e9",i?"#daa380":"#95b99f");
         page.text(serviceName(mode),30,y+28,21,i?"#a34c38":"#276653","left",true);
         page.text(diningRule(mode),30,y+60,15,X,"left",true);
-        page.text(i?"一单占一桌，后厨做菜，服务员送餐。":"顾客先结账，再去出餐台取食材，自己烤。",30,y+89,14,q);
-        page.text(i?"包厢任一门通向前厅，六席都能用。":"按每位两份原料备货，只接堂食。",30,y+113,14,q);
-        page.text("起售价 "+K(diningPrice({k:i?38:35,slot:0,service:mode}))+(i?"/桌":"/位"),30,y+150,15,X,"left",true);
-        page.button(232,y+130,170,40,active?"查看方案":!ok?v.active?"加盟限制":"需 120㎡":"选择"+serviceName(mode),()=>{
+        page.text(i?"普通桌或包厢均可，整桌用餐不拼客。":"烤肉、火锅、综合自助 · 普通桌自动配器具。",30,y+89,14,q);
+        page.text(i?"自选菜品、饮料和甜品，按桌收套餐价。":"可配饮料甜品，按位收费，仅限堂食。",30,y+113,14,q);
+        page.text(i?(active?"套餐价 ":"起售价 ")+K(active?diningRate(s):diningPrice({k:38,slot:0,service:mode}))+"/桌":active?buffetTypes[buffetType(s)].name:"选择类型后可定价",30,y+150,15,X,"left",true);
+        page.button(232,y+130,170,40,active?(i?"查看方案":"切换自助类型"):!ok?v.active?"加盟限制":"需 120㎡":"选择"+serviceName(mode),()=>{
+          if(!i && ok)return buffetPicker(page);
           if(active)return page.plan();
           if(!p2(lot).allowed(i?38:35))return p.toast("租约不允许经营该类热食");
           if(!ok)return p.toast(v.active?"加盟店需遵循品牌方案":"请签下至少 120㎡ 的大铺");
-          p.popup("经营"+serviceName(mode),"将改为单品类自营，首款套餐自动上架。空白装修会生成可编辑的草图，已有布置会保留，请自行调整。",["确认选择",()=>p.withLoading("正在安排厨房与堂食动线",()=>{
+          p.popup("经营"+serviceName(mode),"切换为酒席会替换现有选品。首款菜品自动上架，可在方案里加菜、饮料和甜品。空白装修会生成可编辑的草图，已有布置会保留，请自行调整。",["确认选择",()=>p.withLoading("正在安排厨房与堂食动线",()=>{
             const err=chooseDining(s,lot,mode);if(err)return p.toast(err);
             page.plan();
           })],["再看看",()=>largeDiningPage(page)]);

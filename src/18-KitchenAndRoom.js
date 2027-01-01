@@ -57,7 +57,7 @@ var Kitchen = class extends PrepPage {
                 a
                   ? a.brand.name + " \xB7 加盟"
                   : l.dishes.length
-                    ? (l.service?serviceName(l.service):g1[r.kind]) + " \xB7 自营"
+                    ? (l.service==="buffet"?buffetTypes[buffetType(r)].name:l.service?serviceName(l.service):g1[r.kind]) + " \xB7 自营"
                     : "还没确定做什么",
                 31,
                 p + 60,
@@ -73,7 +73,7 @@ var Kitchen = class extends PrepPage {
               this.text(
                 a
                   ? "加盟实付 " + K(a.paid) + "   \xB7   " + (a.site ? "已定铺" : "未交付")
-                  : l.service ? diningRule(l.service) : "已选 " + l.dishes.length + " 个品类  \xB7  可多品类组合经营",
+                  : l.service==="buffet" ? K(diningRate(r))+" / 位 · 可配菜品、饮料和甜品" : l.service ? K(diningRate(r))+" / 桌 · 按上架餐品配套餐" : "已选 " + l.dishes.length + " 个品类  \xB7  可多品类组合经营",
                 31,
                 p + 98,
                 15,
@@ -142,8 +142,9 @@ var Kitchen = class extends PrepPage {
                   this.button(336, y + 14, 68, 42, "调整", () => this.modify(m, b), "white", X));
               }));
             let g = p + u + l.dishes.length * 80;
-            (this.button(15, g, 402, 43, l.service?"查看大店模式":"＋ 继续选品", l.service?()=>largeDiningPage(this):h, "white", D),
-              this.text("技术费按上架品类结算，确认剪彩时一次扣款。", 18, g + 73, 14, q),
+            if(l.service) this.button(15,g,195,43,l.service==="buffet"?"＋ 自助加品":"＋ 酒席加品",()=>diningExtras(this));
+            (this.button(l.service?220:15, g, l.service?197:402, 43, l.service?"查看大店模式":"＋ 继续选品", l.service?()=>largeDiningPage(this):h, "white", D),
+              this.text(canPlanOpening(r)?"技术费按上架品类结算，确认剪彩时一次扣款。":"加品后请核对装修设备、人员和食材。", 18, g + 73, 14, q),
               this.button(
                 15,
                 g + 94,
@@ -534,11 +535,11 @@ var Kitchen = class extends PrepPage {
       o === 2
         ? this.footer("筹备手账", () => this.log(p), "看我的方案", this.plan)
         : this.footer(
-              a.active ? "加入菜单" : a.dishes.includes(e) ? "已选 \xB7 看方案" : "选自营",
+              a.active ? "加入菜单" : a.dishes.includes(e) ? "已选 \xB7 看方案" : a.service==="banquet" ? "加入酒席" : a.service==="buffet" ? "加入自助" : "选自营",
               () => {
                 if (!f) return r.toast("租约不允许，可继续考察", "warn");
                 if (a.dishes.includes(e)) return this.plan();
-                if (a.service) return this.p.toast("请先在大店模式切回普通经营");
+                if (a.service) return diningAdd(this,e);
                 let w = () => {
                   (a.active &&
                     !a.active.written.includes(8) &&
@@ -564,11 +565,12 @@ var Kitchen = class extends PrepPage {
     });
   }
   modify(e, o) {
+    if(this.s.ops?.phase==="open" && this.v.service)return this.p.toast("请在打烊后调整品类","warn");
     let { p: i, v: s, s: r } = this,
       l = [
         ["查看产品", () => this.product(e, 0, 0)],
       ];
-    (o &&
+    (o && !s.service &&
       !s.active &&
       l.push([
         "改为主营",
@@ -576,12 +578,12 @@ var Kitchen = class extends PrepPage {
           (s.dishes.splice(o, 1), s.dishes.unshift(e), j0(r));
         },
       ]),
-      (o || !s.active) &&
+      (o || (!s.active && !s.service)) &&
         l.push([
           "移出方案",
           () => {
             (s.dishes.splice(o, 1),
-              clearDining(s,r), j0(r),
+              j0(r),
               s.active &&
                 (s.active.violations = s.active.violations.filter((a) => a !== "私加" + g1[e])),
               s.dishes.length || this.open());
@@ -599,7 +601,7 @@ var Kitchen = class extends PrepPage {
 var N0 = ["暖木小馆", "薄荷花园", "砖巷老店", "奶油轻奢"],
   Y6 = ["前厅", "后厨", "仓库"];
 var P8 = ["#e8bd86", "#77b29a", "#be9474"],
-  Xt = ["必备", "后厨", "桌椅", "建材", "装饰"],
+  Xt = ["必备", "后厨", "桌椅", "房间", "建材", "装饰"],
   Qt = {
     counter: ["收银台", 1.5, 0.7, 1160],
     pass: ["出餐台", 1.4, 0.65, 720],
@@ -766,6 +768,28 @@ function isServiceTop(id) {
 function T8(t, n, e, o, i) {
   let [s, r] = A2(e),
     l = [];
+  // 房间按真实墙面吸附，避免 0.25 米拖动步长在两堵墙间留缝。
+  if (isDiningRoom(e.id)) {
+    const xs=new Set([e.x]),ys=new Set([e.y]);
+    const near=(set,v,target)=>{if(Math.abs(v-target)<=.2)set.add(target);};
+    for(const [x,y] of t.poly)for(const sign of [-1,1]){
+      near(xs,e.x,x+sign*s/2); near(ys,e.y,y+sign*r/2);
+    }
+    n.pieces.forEach((pc,idx)=>{
+      if(idx===o || !(isDiningRoom(pc.id)||pc.id==="wall"))return;
+      const [w,h]=A2(pc);
+      for(const sign of [-1,1])for(const edge of [-1,1]){
+        near(xs,e.x,pc.x+(sign*w+edge*s)/2);
+        near(ys,e.y,pc.y+(sign*h+edge*r)/2);
+      }
+    });
+    for(const x of xs)for(const y of ys) {
+      const obj={...e,x,y};
+      if(!L5(t,n,obj,o))l.push(obj);
+    }
+    const score=pc=>(pc.x===e.x && xs.size>1 ? .25:0)+(pc.y===e.y && ys.size>1 ? .25:0)+Math.hypot(pc.x-e.x,pc.y-e.y);
+    return l.sort((a,b)=>score(a)-score(b))[0] || e;
+  }
   // 半格坐标会把 0.75m 与 1.5m 的拼接点错开 0.125m。先试真实边缘。
   if (isServiceTop(e.id)) {
     let best, distance = Infinity;
@@ -815,7 +839,7 @@ function T8(t, n, e, o, i) {
 }
 function te(t, n, e) {
   let [o, i] = A2(e),
-    s = e.id.startsWith("set") ? 0.8 : 0;
+    s = e.id.startsWith("set") && !isDiningRoom(e.id) ? 0.8 : 0;
   for (let [r, l] of [
     [o + s, 0],
     [0, i + s],
@@ -1154,7 +1178,7 @@ var X6 = ["dry", "cold", "frozen"],
     t[n] = (t[n] || 0) + e;
   },
   D8 = (t, n) => t + "/" + n,
-  B0 = (t) => c2(t.k).items[t.slot] + (t.service==="buffet"?" · 每位":t.service==="banquet"?"宴 · 每桌":"");
+  B0 = (t) => c2(t.k).items[t.slot];
 function N8(t, n) {
   let e = menuDefaultPrice(t, n);
   return {
@@ -1253,7 +1277,7 @@ function H0(t, n) {
     o(t.slot, [0.75, 1, 1.5][t.size]),
     t.extra && f3(e, H8(t), 0.5),
     t.combo >= 0 && o(t.combo, 1),
-    t.service && Object.keys(e).forEach(key=>e[key]*=servicePortions(t.service)),
+    t.service && delete e["杯盖套装"],
     e
   );
 }
@@ -1387,10 +1411,17 @@ function v5(t) {
 }
 function T4(t) {
   let n = v5(t);
-  return _1(t).dishes.flatMap((e) => C4[e].map((_, o) => serviceDish(n.menu[D8(e, o)] ?? N8(e, o),_1(t).service)));
+  const v=_1(t), price=v.service ? diningRate(t) : 0;
+  return v.dishes.flatMap(k=>C4[k].map((_,slot)=>{
+    const d=serviceDish(n.menu[D8(k,slot)] ?? N8(k,slot),v.service);
+    if(price) d.prices=[price,price,price];
+    return d;
+  }));
 }
-function s7(t, n) {
-  n=serviceDish(n,_1(t).service);
+function s7(t, n, ticketPrice) {
+  const v=_1(t);
+  n=serviceDish(n,v.service);
+  if (n.service) n.prices=Array(3).fill(ticketPrice ?? diningRate(t));
   return !_1(t).dishes.includes(n.k) || !Number.isInteger(n.slot) || !C4[n.k]?.[n.slot]
     ? "选品已变，请重新打开菜单"
     : n.live && !n.channels.some(Boolean)
@@ -1408,6 +1439,7 @@ function s7(t, n) {
                 channels: [...n.channels],
                 prices: [...n.prices],
               }),
+              n.service && (v.diningRate=n.prices[0]),
               "");
 }
 function re(t) {
@@ -1506,6 +1538,8 @@ function A4(t, n) {
     l = [];
   let needsStock = false;
   if (!e.length) r.push("先在菜单上架一款餐品");
+  else if (t.venture?.service && !i.some(d=>diningSection(d.k)==="菜品"))
+    r.push(serviceName(t.venture.service)+"至少要供应一款菜品");
   else if (!i.length) r.push("餐品全部售罄或时段与租约冲突");
   else if (!s.length) {
     let a = i[0],
@@ -1550,7 +1584,8 @@ function A4(t, n) {
 function ae(t, n, e) {
   let o = {};
   for (let i of T4(t).filter((s) => s.live && !s.soldOut && W0(t, s))) {
-    let s = i.limit ? Math.min(i.limit, e) : e;
+    const units = e*diningStockFactor(i);
+    let s = i.limit ? Math.min(i.limit, units) : units;
     for (let [r, l] of G2(H0(i, i.channels[1] || i.channels[2]))) f3(o, r, l * s);
   }
   for (let [i, s] of G2(o))
@@ -2213,15 +2248,15 @@ function l7(t, n, e, includeGrid = false) {
           ) <= 0.75 && !m(o1, [u1.x, u1.y])
         );
       });
-    // 包厢两端各有一米宽的门。外部寻路只到可达门口，包厢内六席共享入口。
+    // 包厢两端各有一米宽的门。外部寻路只到可达门口，包厢内全桌共享入口。
     let entry;
-    if (Q.id === "setPrivate") {
+    if (isDiningRoom(Q.id)) {
       const axis = Q.turn % 2 ? 0 : 1;
       entry = C(e1.filter(cell => {
         if (!v[cell]) return false;
         const pt = r(cell);
         return Math.abs(pt[1-axis]-o1[1-axis]) <= .46 &&
-          Math.abs(pt[axis]-o1[axis]) > 1.4 && !m(pt,o1);
+          Math.abs(pt[axis]-o1[axis]) > l2(Q.id)[2]/2 && !m(pt,o1);
       }),o1);
     }
     for (let u1 = 0; u1 < a1; u1++) {
@@ -2239,12 +2274,12 @@ function l7(t, n, e, includeGrid = false) {
       if (tableSets[Q.id]) [F, I] = tableSets[Q.id][u1];
       for (let W = 0; W < Q.turn; W++) [F, I] = [-I, F];
       let A = [Q.x + F, Q.y + I],
-        j = Q.id === "setPrivate" ? entry : C(
+        j = isDiningRoom(Q.id) ? entry : C(
           e1.filter((W) => v[W] && J(r(W), A) <= 1.05 && !m(r(W), A)),
           A,
         ),
         N =
-          Q.id === "setPrivate" ? (entry ? "" : "请让包厢任一门口通向前厅")
+          isDiningRoom(Q.id) ? (entry ? "" : "请让包厢任一门口通向前厅")
           : !M1.length && !Q.id.startsWith("set")
             ? "座位旁没有餐桌"
             : !j || Y5(n, ...A) !== 0
@@ -2265,7 +2300,10 @@ function l7(t, n, e, includeGrid = false) {
     R = S.filter(($) => !c.some((Q) => Q.id === $)),
     B = S.filter(($) => !R.includes($) && !O.has($)),
     L = e.filter(($) =>
-      Array.from(O.get("counter") ?? []).some((Q) => P4([$]).every((e1) => O.get(e1)?.has(Q))),
+      Array.from(O.get("counter") ?? []).some((Q) => P4([$]).every((e1) =>
+        O.get(e1)?.has(Q) || (e1==="fridge" && !S.includes("fridge") &&
+          S.some(id=>isColdGear(id)&&O.get(id)?.has(Q)) &&
+          (!C4[$].some(recipe=>recipe.some(item=>O8.has(item))) || S.some(id=>isFrozenGear(id)&&O.get(id)?.has(Q)))))),
     );
   (R.length && P.push("还没摆 " + R.map(($) => l2($)[0]).join("、")),
     B.length && P.push("无法使用 " + B.map(($) => l2($)[0]).join("、")),
@@ -2279,7 +2317,7 @@ function l7(t, n, e, includeGrid = false) {
   const blockedRooms = new Set();
   let G = k.filter(st => {
     if (!st.reason || blockedRooms.has(st.index)) return false;
-    if (c[st.index].id === "setPrivate") blockedRooms.add(st.index);
+    if (isDiningRoom(c[st.index].id)) blockedRooms.add(st.index);
     return true;
   });
   return (
@@ -2303,7 +2341,7 @@ function r0(t) {
   return (
     t.brand ||
     t.room?.name ||
-    (t.venture?.service==="buffet"?"围炉自助餐":t.venture?.service==="banquet"?"喜宴酒席厅":"") ||
+    (t.venture?.service==="buffet"?buffetTypes[buffetType(t)].name:t.venture?.service==="banquet"?"喜宴酒席厅":"") ||
     (t.sign && !t.venture?.dishes.length ? "我的小店" : g1[t.kind] + "小馆")
   );
 }

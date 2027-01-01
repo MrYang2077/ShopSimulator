@@ -101,15 +101,26 @@ var H4 = "#e66415",
           ["创业借款与还款", () => this.bank()],
           ["回本试算", () => this.drawer.worksheet()],
           ...(n.sign && !n.done ? [["退租结算", this.due.release]] : []),
-          ["声音设置", () => this.audio?.settings()],
-          ["存档管理", this.slots],
+          ["设置", this.settings],
+          ["存档管理", () => this.slots()],
           ["重新开局", this.restart],
           ["回到主菜单", this.title],
           ["返回", this.close],
         );
       };
-      this.slots = () => {
-        this.show(
+      this.settings = () => {
+        const home=this.opening.active;
+        const sound=["音乐与音效",()=>this.audio?.settings()];
+        if(home) return this.popup("设置","音量偏好和手动存档保存在本机。",
+          sound,["读取存档",()=>{this.opening.screen="saves";}]);
+        this.popup("设置","每次操作后自动保存。另有三个手动存档位，可随时保存或读取。",
+          sound,["存档与读档",()=>this.slots(this.settings)],
+          ["回到主菜单",this.title],["返回游戏",()=>{}]);
+      };
+      this.slots = (back=this.wallet) => {
+        const inGame=back===this.settings;
+        const present=inGame ? this.popup.bind(this) : this.show.bind(this);
+        present(
           "本机存档",
           "行动后自动保存。手动存档可保留三个进度。",
           ...[1, 2, 3].map((n) => {
@@ -123,7 +134,7 @@ var H4 = "#e66415",
               s = () => {
                 try {
                   (this.write(n, JSON.stringify(this.s)),
-                    this.slots(),
+                    this.slots(back),
                     this.toast("已保存至存档 " + n, "ok"));
                 } catch {
                   this.toast("保存失败，请检查本机存储空间", "warn");
@@ -153,7 +164,7 @@ var H4 = "#e66415",
                 ),
             ];
           }),
-          ["返回账本", this.wallet],
+          [inGame?"返回设置":"返回账本",back],
         );
       };
       this.read = (n) => "";

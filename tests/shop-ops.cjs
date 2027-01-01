@@ -99,6 +99,151 @@ function test() {
     assert.deepEqual(new ShopAudio(game,player).levels,shopLevels);
   }
 
+  // 同一张普通桌四轮取餐，只收两位的票价，饮料甜品也按实际份数扣料。
+  {
+    const p=new Play(),s=K3(Q4(12),12);
+    p.load(s);
+    const lot=p.all.find(l=>l.mall&&l.area>=120);
+    r5(s,lot); s.sign=true; s.cash=1e6;
+    assert.equal(chooseDining(s,lot,"buffet","mixed"),"");
+    const page={p,s,v:s.venture,plan(){}};
+    diningAdd(page,33);
+    diningAdd(page,15);
+    assert.equal(chooseDining(s,lot,"buffet","pot"),"");
+    const kinds=s.venture.dishes;
+    assert.deepEqual(kinds,[47,33,15]);
+    assert.equal(s7(s,T4(s).find(d=>d.live&&d.k===33),78.5),"");
+    assert.equal(diningRate(s),78.5);
+    const menu=T4(s).filter(d=>d.live);
+    assert.deepEqual(menu.map(d=>diningSection(d.k)),["菜品","饮料","甜品"]);
+    assert(menu.every(d=>d.prices[0]===diningRate(s)&&d.channels.join()==="true,false,false"));
+    const room=h3(s,lot),shape=T3(lot);
+    const plan=room.draft=autoShopLayout(s,lot,kinds,0);
+    const flow=l7(shape,plan,kinds,true);
+    assert(!plan.pieces.some(pc=>pc.id==="setGrill"));
+    assert.equal(checkDining(s,lot,plan,flow),"");
+    assert(buffetStations(plan,flow).length>=3);
+    assert.equal(oe(s,lot,kinds),"");
+    U9(s,K8(s,lot).site);
+    y2(s,s.room.until-s.time+600,0);
+    for (const role of [0,2]){
+      const applicants=B9(s,role,false,0).inbox;
+      const c=applicants.find(n=>n.wait===0)||applicants[0];
+      const w=q9(s,c,c.ask);
+      w.at=s.time;w.rota.fill(role===0?6:3);
+    }
+    const cap=K8(s,lot).capacity;
+    assert.equal(fe(s,{source:0,grade:1,credit:false,quantities:W8(s,cap,30)},cap,s.time),"");
+    assert.deepEqual(K8(s,lot).blocked,[]);
+    pe(s,lot);
+    assert.equal(opsStartDay(s,lot),"");
+    const live=p.opsLive=new OpsLive(p);
+    p.workshop.open(); p.store=()=>{};
+    s.ops.speed=0;s.ops.today.eventFired=true;
+    live.flow=flow;
+    const profile=opsDiningProfile(s.kind,"buffet");
+    const basket=opsBuildOrderItems(profile,0,2,menu,1,()=>.2);
+    assert.deepEqual(basket.rounds,["菜品","饮料","菜品","甜品"]);
+    assert.deepEqual(basket.items.map(it=>it.qty),[4,2,2]);
+    assert.equal(basket.unitPrice,diningRate(s)*2);
+    const ticket={...basket,id:1,ch:0,dishK:s.kind,dishSlot:0,partySize:2,dineMin:75,orderMode:"counter",seed:43};
+    s.ops.today.pendingTickets.push(ticket);
+    const ev={type:"customer",channel:0,partySize:2,recipeKind:s.kind,ticket,dineMin:75};
+    assert.equal(live.spawnActors(shape,plan,flow,[ev]).length,0);
+    const a=live.actors[0],cash=s.cash;
+    assert.equal(a.party.length,1);
+    assert(live.settleActor(s,plan,a).ok);
+    assert.equal(A3(s.cash-cash),basket.unitPrice);
+    for(const it of basket.items)assert.equal(s.ops.today.dishSold[D8(it.dishK,it.dishSlot)],it.qty);
+    const stock=u3(s,cap).stock;
+    const bad=F4(ticket);
+    bad.items[2].qty=10000;
+    assert.equal(opsSettleTicket(s,lot,bad,cap).ok,false);
+    assert.deepEqual(u3(s,cap).stock,stock);
+    a.ordered=true; a.state="selfPickup"; a.seg=a.serviceIndex; a.pt=a.path[a.seg].slice();
+    const visits=new Map(),chair=a.chair;
+    let boiled=false;
+    for(let i=0;i<6000&&!a.exiting;i++){
+      live.moveVisitors(50);
+      assert.equal(a.chair,chair);
+      if(a.state==="toTable")visits.set(a.round,a.pickup.index);
+      if(a.state==="boiling")boiled=true;
+    }
+    assert(boiled&&a.exiting);
+    assert.equal(visits.size,4);
+    assert.equal(new Set(visits.values()).size,3);
+    assert.equal(live.settleActor(s,plan,a),null);
+    assert.equal(A3(s.cash-cash),basket.unitPrice);
+    assert.deepEqual(u3(s,cap).stock,stock);
+
+    // 限定只剩一张双人桌。大组保留候位，先叫最早能坐下的组。
+    const seats=diningSeats("buffet",plan,flow);
+    const pair=seats.filter(st=>st.index===seats[0].index).slice(0,2);
+    const small={...flow,stations:flow.stations.filter(st=>!st.seat||pair.includes(st))};
+    live.actors=[];
+    live.visitQueue=[4,2,1].map((partySize,i)=>({...ev,partySize,ticket:{...ticket,id:2+i,partySize}}));
+    frontLine(shape,live,s,1000);
+    assert.deepEqual(live.visitQueue.map(e=>e.ticket.queueNo),["B01","A02","A03"]);
+    const restored={visitQueue:live.visitQueue.map(e=>({...e,waiter:null,ticket:F4(e.ticket)}))};
+    frontLine(shape,restored,s,0,true);
+    assert.equal(restored.visitQueue[1].waiter.label,"A02");
+    const paused=new Play(), copy=F4(s);
+    copy.ops.today.pendingTickets=restored.visitQueue.map(e=>e.ticket);
+    paused.load(copy);
+    const waiting=paused.opsLive=new OpsLive(paused);
+    waiting.tick(1000);
+    assert.deepEqual(waiting.visitQueue.map(e=>e.waiter.label),["B01","A02","A03"]);
+    assert.equal(copy.ops.today.nextQueueNo,3);
+    const rest=live.spawnActors(shape,plan,small,restored.visitQueue);
+    assert.deepEqual(rest.map(e=>e.partySize),[4,1]);
+    assert.equal(s.ops.today.lastCalled,"A02");
+    assert.equal(live.actors[0].party.length,1);
+    assert.deepEqual(live.actors[0].pt,restored.visitQueue[1].waiter.pt);
+    s.ops.numbering=false;
+    frontLine(shape,live,s,0);
+    assert.equal(live.visitQueue[0].waiter.label,"4位");
+    assert.equal(frontTicket(s.ops,{ch:0,partySize:2}),"");
+    assert.equal(frontTicket(copy.ops,{ch:1,partySize:2}),"");
+    assert.equal(frontTicket(copy.ops,{ch:0,partySize:8}),"C04");
+    assert.equal(A3(s.cash-cash),basket.unitPrice);
+  }
+
+  // 同一份酒席菜单适用于不同桌型，菜品按人数扣、价格按整桌收。
+  {
+    const p=new Play(),s=K3(Q4(12),12);
+    p.load(s);
+    const lot=p.all.find(l=>l.mall&&l.area>=120);
+    r5(s,lot); s.sign=true; s.cash=1e6;
+    assert.equal(chooseDining(s,lot,"banquet"),"");
+    const page={p,s,v:s.venture,plan(){}};
+    diningAdd(page,33);
+    diningAdd(page,15);
+    assert.equal(s7(s,{...T4(s)[1],live:true},388),"");
+    const dishes=T4(s).filter(d=>d.live);
+    assert.equal(dishes.length,4);
+    assert(dishes.every(d=>d.prices[0]===388 && d.channels.join()==="true,false,false"));
+    const profile=opsDiningProfile(s.kind,"banquet");
+    const order=people=>opsBuildOrderItems(profile,0,people,dishes,1,()=>.2);
+    const plan=autoShopLayout(s,lot,s.venture.dishes,1);
+    const cap=ee(plan);
+    assert.equal(fe(s,{source:0,grade:1,credit:false,quantities:W8(s,cap,5)},cap,s.time),"");
+    const ops=ensureOps(s,lot),cash=s.cash;
+    for(const size of [4,6,8]){
+      const basket=order(size);
+      assert.equal(basket.unitPrice,388);
+      assert.deepEqual(basket.courses.map(c=>c.name),["饮品","前菜","热菜","甜品"]);
+      assert(basket.items.every(it=>it.qty===size));
+      const ticket={...basket,ch:0,dishK:s.kind,dishSlot:0,partySize:size,dineMin:90,orderMode:"counter",seed:1};
+      assert(opsSettleTicket(s,lot,ticket,cap).ok);
+    }
+    assert.equal(ops.today.dineDiners,18);
+    assert.equal(ops.today.dineOrders,3);
+    assert.equal(A3(s.cash-cash),388*3);
+    assert.deepEqual(Object.values(ops.today.dishSold),[18,18,18,18]);
+    const restricted=dishes.map(d=>({...d,limit:5}));
+    assert.equal(banquetBasket(restricted,6,1),null);
+  }
+
   // 大铺经营从商场签约状态进入筹备，经过真实建造、进货和营业时钟。
   for (const mode of ["buffet","banquet"]) {
     const p=new Play(),s=K3(Q4(12),12);
@@ -109,10 +254,15 @@ function test() {
     assert.match(chooseDining(s,small,mode),/120/);
     r5(s,lot);
     assert.equal(chooseDining(s,lot,mode),"");
-    const d=T4(s)[0],amount=mode==="buffet"?2:6;
+    const d=T4(s)[0];
     assert(d.live&&d.service===mode);
+    const old=F4(s);
+    delete old.venture.diningRate;
+    delete old.venture.buffetType;
+    assert.equal(diningRate(old),d.prices[0]);
+    if(mode==="buffet")assert.equal(buffetType(old),"grill");
     assert(T4(s).every(item=>item.channels.join()==="true,false,false"));
-    for(const [id,q] of G2(H0(N8(s.kind,0),false)))assert.equal(H0(d,false)[id],q*amount);
+    for(const [id,q] of G2(H0(N8(s.kind,0),false)))assert.equal(H0(d,false)[id],q);
     for(let style=0;style<4;style++){
       const proposal=autoShopLayout(s,lot,[s.kind],style);
       assert(proposal && !proposal.pieces.some((pc,i)=>L5(T3(lot),proposal,pc,i)));
@@ -125,7 +275,7 @@ function test() {
     }
     const draft=h3(s,lot).draft;
     assert.deepEqual(draft,autoShopLayout(s,lot,[s.kind],draft.style));
-    const invalid={...draft,pieces:draft.pieces.filter(pc=>!["setPrivate","setGrill"].includes(pc.id))};
+    const invalid={...draft,pieces:draft.pieces.filter(pc=>mode==="buffet"?pc.id!=="pass":!l2(pc.id)[4])};
     assert(checkDining(s,lot,invalid,l7(T3(lot),invalid,[s.kind])));
     assert.equal(oe(s,lot,[s.kind]),"");
     U9(s,K8(s,lot).site);
@@ -151,7 +301,8 @@ function test() {
       for(const a of live.actors)if(a.chair&&!a.exiting){
         stages.add(a.state);
         if(mode==="banquet"){
-          assert.equal(a.party.length,5);
+          assert.equal(a.party.length+1,a.ticket.partySize);
+          assert(a.courses.length>=2);
           assert(!booked.has(a.chair.index));
           booked.add(a.chair.index);
         }else assert(a.serviceIndex<a.pickupIndex&&a.pickupIndex<a.seatIndex);
@@ -159,6 +310,7 @@ function test() {
       if(stages.has("leave")&&s.ops.today.dineOrders>=2)break;
     }
     assert(stages.has(mode==="buffet"?"grilling":"serve"));
+    if(mode==="banquet")assert(stages.has("nextCourse"));
     assert.equal(stages.has("cook"),mode==="banquet");
     assert(s.ops.today.dineOrders>0);
     assert.equal(s.ops.today.takeoutOrders+s.ops.today.deliveryOrders,0);

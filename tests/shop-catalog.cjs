@@ -48,7 +48,7 @@ function test() {
       assert.equal(flow.total,seats);
     }
   }
-  assert.equal(new Set(seatingCatalog).size,20);
+  assert.equal(new Set(seatingCatalog).size,26);
   assert.equal(new Set(decorCatalog).size,15);
   const p=new Play();
   p.load(sample);
@@ -71,5 +71,5 @@ function test() {
   assert(K8(s,lot).menu.awaitingStock);
   y2(s,61,0);
   assert.equal(K8(s,lot).menu.needsStock,false);
-  console.log(total,"menu entries, 21 furnishings in four directions, prep and delivery passed");
+  console.log(total,"menu entries,",Object.keys(extraTables).length+Object.keys(extraDecor).length,"furnishings in four directions, prep and delivery passed");
 }

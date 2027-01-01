@@ -197,7 +197,7 @@ var v6 = (t) => S2(t.seed, t.mapId),
           this.text("走街找铺、蹲点看客流，盘下属于你的小店。", 216, f + 48, 15, q, "center", !1),
           d("新游戏", () => this.setup()));
       let u = () => {
-        if (!l) return e.toast("还没有手动存档，进游戏点左上角余额打开账本可保存");
+        if (!l) return e.toast("还没有手动存档，进游戏点设置可保存");
         this.screen = "saves";
       };
       (r
@@ -214,7 +214,7 @@ var v6 = (t) => S2(t.seed, t.mapId),
           !1,
           260,
         ),
-        this.button(302, f + 221 + s * 0.32, 100, 36, "声音设置", () => e.audio?.settings(), "white", X, 14));
+        this.button(302, f + 221 + s * 0.32, 100, 36, "设置", e.settings, "white", X, 14));
     }
     manual() {
       let e = this.p;
@@ -253,7 +253,7 @@ var v6 = (t) => S2(t.seed, t.mapId),
               ),
             ));
         }),
-        this.text("在游戏内点左上角余额打开账本，即可手动保存。", 216, 585, 15, q, "center", !1),
+        this.text("在游戏内点「设置 → 存档与读档」即可手动保存。", 216, 585, 15, q, "center", !1),
         this.button(17, 618, 398, 51, "回到主菜单", () => (this.screen = "home"), "white", D));
     }
     create() {

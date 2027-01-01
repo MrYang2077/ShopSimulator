@@ -246,8 +246,54 @@ function test() {
   assert(t.overlay.shopScene);
   const lot = t.lot,
     shape = T3(lot);
+  // 首批饮品送到包厢后，四个视角都要实际绘制杯子。
+  {
+    const room=I8(), shape={w:8,h:8,poly:[[0,0],[8,0],[8,8],[0,8]],doors:[[4,8]]};
+    room.pieces.push({id:"setBamboo",turn:0,x:4,y:4});
+    const chair=l7(shape,room,[],true).stations.find(st=>st.seat);
+    const a={id:1,kind:"customer",chair,pt:chair.stand,meal:true,seated:true,sit:1,alpha:1,shirt:"#345e5e",service:"banquet",courses:[{name:"饮品"}],servedCourse:0};
+    const live={clock:0,actors:[a],crew:[],floats:[],visitQueue:[]};
+    let cups=0;
+    const gradient=()=>({addColorStop(){}});
+    const g=new Proxy({
+      measureText:t=>({width:t.length*10}), createLinearGradient:gradient, createRadialGradient:gradient
+    }, {
+      get:(obj,k)=>obj[k]??(()=>{}),
+      set:(o,k,v)=>{if(v==="#d4814b")cups++;o[k]=v;return true;}
+    });
+    for(let spin=0;spin<4;spin++)renderShop(g,shopCamera(shape,{left:0,top:0,width:432,height:500},{...Y0(),spin}),shape,room,{s:{ops:{active:true,phase:"open",faults:[]}},liveActors:live});
+    assert(cups>=4);
+  }
   // 贴两面墙的包厢，转向后的任一门可通就能用满六席，堵住最后一扇门则不可用。
   {
+    const wide={w:16,h:8,poly:[[0,0],[16,0],[16,8],[0,8]],doors:[[8,8]]};
+    const row=I8();
+    let edge=0;
+    for (const id of roomCatalog) {
+      const [,w,h]=l2(id);
+      const room=T8(wide,row,{id,turn:0,x:edge+w/2+.08,y:h/2+.08},-1,.16);
+      assert(Math.abs(room.x-w/2-edge)<1e-6 && Math.abs(room.y-h/2)<1e-6);
+      assert.equal(L5(wide,row,room),"");
+      row.pieces.push(room);
+      assert(L5(wide,row,{...room,x:room.x+.1}));
+      edge+=w;
+    }
+    const check=l7(wide,row,[],true);
+    assert.equal(check.seats,24);
+    assert.deepEqual(opsTableCapacities(row,check,"banquet").sizes,[6,4,6,8]);
+    for(const id of roomCatalog)for(let turn=0;turn<4;turn++){
+      const draft=I8(),[w,h]=A2({id,turn});
+      const pc={id,turn,x:w/2,y:h/2};
+      draft.pieces.push(pc);
+      const neighbor=te(wide,draft,pc);
+      assert(neighbor && Math.abs(neighbor.x-w*1.5)<1e-6);
+      const flow=l7(wide,draft,[],true);
+      assert.equal(flow.seats,l2(id)[4]);
+      const stand=flow.stations[0].stand;
+      assert(opsRouteTree(wide,flow.customerGrid,stand));
+      draft.pieces.push({id:"wall",x:turn%2?w+.18:w/2,y:turn%2?h/2:h+.18,turn,length:turn%2?h:w});
+      assert.equal(l7(wide,draft,[]).seats,0);
+    }
     const box = {w:8,h:8,poly:[[0,0],[8,0],[8,8],[0,8]],doors:[[4,8]]};
     for (let turn=0; turn<4; turn++) {
       const plan=I8();

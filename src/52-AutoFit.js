@@ -7,7 +7,7 @@ const fitThemes = [
 ];
 
 // 厨房会沿后墙或侧墙展开。所有摆放都转换回实铺坐标再检查门、缺角和楼梯。
-function fitCandidate(shape, required, mode, style, turn, variant) {
+function fitCandidate(shape, required, mode, style, turn, variant, buffetTable="setGrill") {
   const W=shape.stair?.w || shape.w, H=shape.h, w=turn?H:W, h=turn?W:H;
   const theme=fitThemes[style], plan=I8(), pieces=plan.pieces, lanes=[];
   plan.style=style;
@@ -101,6 +101,14 @@ function fitCandidate(shape, required, mode, style, turn, variant) {
   const counterX=split?middle+(side?1:-1)*(.7+gap/2):middle;
   if(!put(pc("counter",counterX,top)))return;
   if(split&&!put(pc("pass",middle+(side?-1:1)*(.75+gap/2),top)))return;
+  // 柜面两翼扩展自取区，保留顾客和后厨各自站位。
+  if(mode==="buffet") {
+    for(const dir of [side?-1:1,side?1:-1]){
+      const u=middle+dir*(runWidth/2+.78);
+      if(u<.74 || u>w-.74)continue;
+      if(put(pc("pass",u,top),.02)) reserve(u,top+.74,1.48,.82);
+    }
+  }
   const doorClear=turn?Math.abs(doorY-top):h-top;
   if(doorClear<.8 && (turn===1?middle+runWidth/2>w-1:turn===3?middle-runWidth/2<1:false))return;
   C8(shopLevel(shape,1),plan,1,at(a,0),at(b,top-.12));
@@ -150,6 +158,7 @@ function fitCandidate(shape, required, mode, style, turn, variant) {
   }
   const seatsStart=pieces.length;
   let halls=0,rooms=0;
+  const roomType=roomCatalog[style];
   for(const left of floors) {
     const startV=left?0:top+1.28;
     const privateSide=style%2===0?1:0;
@@ -176,16 +185,16 @@ function fitCandidate(shape, required, mode, style, turn, variant) {
         const obj=pc(id,x,y,rot,left);
         if(put(obj,slack)){
           if(id==="setHall")halls++;
-          if(id==="setPrivate")rooms++;
+          if(isDiningRoom(id))rooms++;
           return {dx,dy};
         }
       }
     }
     function tableList(row,col,bank){
-      if(mode==="buffet")return ["setGrill"];
+      if(mode==="buffet")return [buffetTable,"set4","set2"];
       if(mode==="banquet"){
         const priv=shape.stair ? left && (col===0 || !rooms) : bank===privateSide && col===0 && (!rooms || halls>rooms*2);
-        return priv?["setPrivate","setHall"]:["setHall"];
+        return priv?[roomType,"setPrivate","setBamboo","setHall"]:["setHall"];
       }
       const first=theme.tables[(row+col+bank+(left?1:0))%3];
       return [...new Set([first,...theme.tables,style===1 || style===3?"setCafe":"set2","setSolo"])];
@@ -216,22 +225,22 @@ function fitCandidate(shape, required, mode, style, turn, variant) {
           const obj=pc(id,x,y,rotate,left);
           if(!put(obj,.5)) continue;
           if(id==="setHall")halls++;
-          if(id==="setPrivate")rooms++;
+          if(isDiningRoom(id))rooms++;
           x+=dx+.18;
         }
       }
     };
     if(mode==="banquet"){
-      if (!rooms && (left || !shape.stair)) fill("setPrivate",0);
+      if (!rooms && (left || !shape.stair)) fill(roomType,0);
       if (!halls || w>8) fill("setHall",0);
-    } else if(mode==="buffet") fill("setGrill",style%2);
+    } else if(mode==="buffet") fill(buffetTable,style%2);
     else {
       const id=style===0 || style===2?"set2":"setCafe";
       fill(id,0);fill(id,1);
       if(w*h<85 || style===1)fill("setSolo",style===1?1:0,.44);
     }
   }
-  if((pieces.length===seatsStart && (mode || !variant)) || (mode==="banquet" && (!rooms || !halls)))return;
+  if(pieces.length===seatsStart && (mode || !variant))return;
   const bare=pieces.length;
   // 两组卡座间加屏风，花园用花箱；砖巷用短隔墙，暖木保留开放通道。
   for(const left of floors){
@@ -300,6 +309,7 @@ function fitWalks(shape,plan,flow,mode) {
 function autoShopLayout(s,lot,kinds,style) {
   const shape=T3(lot),mode=s.venture?.service,required=P4(kinds);
   const options=style===1?[1,0,3]:style===3?[3,0,1]:[0,3,1];
+  const buffetTable=mode==="buffet" && buffetType(s)==="grill" ? "setGrill" : "set4";
   let best,score=-Infinity, takeout;
   function rate({plan,bare,seatsStart}){
     const trial=(p)=>{
@@ -310,7 +320,9 @@ function autoShopLayout(s,lot,kinds,style) {
       if(!walks)return {flow};
       const seats=diningSeats(mode,p,flow).length;
       const trim=p.pieces.filter(pc=>isDecoration(pc.id)||pc.id==="wall").length;
-      const value=seats+Math.min(5,trim)*.36 - walks.cook*.5-walks.line*.12-walks.serve*.11-walks.worst*.08;
+      const counters=mode==="buffet" ? buffetStations(p,flow).length : 0;
+      const roomBonus=mode==="banquet" && p.pieces.some(pc=>isDiningRoom(pc.id)) ? 10 : 0;
+      const value=roomBonus+counters*12+seats+Math.min(5,trim)*.36 - walks.cook*.5-walks.line*.12-walks.serve*.11-walks.worst*.08;
       if(!seats && !mode && !takeout) takeout=p;
       if(value>score && seats) { best=p;score=value; }
       return {flow,valid:!!seats};
@@ -330,13 +342,13 @@ function autoShopLayout(s,lot,kinds,style) {
     }
   }
   for(const turn of options){
-    const candidate=fitCandidate(shape,required,mode,style,turn,0);
+    const candidate=fitCandidate(shape,required,mode,style,turn,0,buffetTable);
     if(candidate)rate(candidate);
   }
-  if(!best)for(const turn of options){
-    const next=fitCandidate(shape,required,mode,style,turn,1);
+  if(!best || (mode==="buffet" && best.pieces.filter(pc=>pc.id==="pass").length<2))for(const turn of options){
+    const next=fitCandidate(shape,required,mode,style,turn,1,buffetTable);
     if(next)rate(next);
-    if(best)break;
+    if(best && (mode!=="buffet" || best.pieces.filter(pc=>pc.id==="pass").length>=2))break;
   }
   return best || takeout;
 }
@@ -349,7 +361,7 @@ function drawFitStands(g,cam,shape,layout,flow,selected) {
     if (!onStorey(shape,st.at[0])) continue;
     const pc=layout.pieces[st.index],focus=st.index===selected;
     if (hasPass && isBareBar(pc.id)) continue;
-    if (st.seat && pc.id!=="setPrivate" && !focus && !st.reason) continue;
+    if (st.seat && !isDiningRoom(pc.id) && !focus && !st.reason) continue;
     const add=(pt,ch,col)=>{
       if (!pt) return;
       const key=pt.join(",")+ch;
@@ -358,8 +370,8 @@ function drawFitStands(g,cam,shape,layout,flow,selected) {
       const [x,y]=cam.pixel(pt,.04),[a,b]=cam.pixel(st.table||st.at,.04);
       labels.push({x,y,a,b,ch,col,focus});
     };
-    if(st.reason) add(pc.id==="setPrivate"?st.table:st.at,"!","#b93b2a");
-    else if(st.seat) add(st.stand, pc.id==="setPrivate"?"门":"客","#107357");
+    if(st.reason) add(isDiningRoom(pc.id)?st.table:st.at,"!","#b93b2a");
+    else if(st.seat) add(st.stand, isDiningRoom(pc.id)?"门":"客","#107357");
     else {
       add(st.stand,"员","#345eae");
       add(st.customer,"客","#107357");

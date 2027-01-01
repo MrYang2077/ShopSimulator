@@ -45,7 +45,9 @@ function openOpsHub(page, tab = 0, back = page.open, revFilter = 0) {
         false,
         374,
       );
-      screen.viewport(254, screen.base - 10, 404 + topDishes.length * 42 + log.length * 56, offset, (y) => {
+      screen.viewport(254, screen.base - 10, 522 + topDishes.length * 42 + log.length * 56, offset, (y) => {
+        queuePanel(screen,p,ops,y);
+        y+=118;
         screen.box(15, y, 402, 222, 12, "white");
         screen.text("客流、点单与流失诊断", 28, y + 22, 15, X);
         screen.pair(y + 50, "路过 / 排队", t.pass + " 人次 · 排队 " + t.queueNow + " · 在座 " + (t.seatedNow || 0));

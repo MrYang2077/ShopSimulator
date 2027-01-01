@@ -39,7 +39,7 @@ var PantryPage = class extends PrepPage {
       const hasShort = a.some((u) => u.live && !early && !u.soldOut && Q6(u, f).length);
       (this.box(15, 136, 402, 54, 12, U1),
         this.text(
-          early
+          r.service==="buffet" ? buffetTypes[buffetType(i)].name+" · "+K(diningRate(i))+" / 位" : r.service==="banquet" ? "酒席套餐 · "+K(diningRate(i))+" / 桌" : early
             ? "已上架 " + h.listed + " 款"
             : arOn
               ? "上架 " + h.listed + " 款 · 托管补货已开"
@@ -98,7 +98,7 @@ var PantryPage = class extends PrepPage {
             this.text(status, 335, g + 13, 11, shortage || u.soldOut || !W0(i,u) ? r1 : u.live ? D : q, "right", true, 98);
             this.text([t7[u.role], e7[u.period], F8[u.size], u.combo >= 0 && "套餐", u.extra && "加料"].filter(Boolean).join(" · "),
               80, g + 31, 11, q, "left", false, 254);
-            this.text(u.prices.map((v, w) => u.channels[w] && E8[w] + K(v)).filter(Boolean).join("   "),
+            this.text(u.service==="buffet" ? diningSection(u.k)+"台 · 含在票价内" : u.service==="banquet" ? diningSection(u.k)+" · 含在整桌套餐内" : u.prices.map((v, w) => u.channels[w] && E8[w] + K(v)).filter(Boolean).join("   "),
               80, g + 49, 12, D, "left", true, 256);
             this.hit(15, g, 325, 62, () =>
               this.edit({ ...u, channels: [...u.channels], prices: [...u.prices] }, () => this.menu(e, l, filter)));
@@ -109,7 +109,7 @@ var PantryPage = class extends PrepPage {
           }),
             this.text(
               c.length
-                ? "默认售价可随时修改。加盟店另受书面协议约束。"
+                ? r.service==="buffet" ? "点任意餐品编辑全店票价 · 每人两轮菜品" : r.service==="banquet" ? "上架即加入套餐 · 点任意餐品统一调整桌价" : "默认售价可随时修改。加盟店另受书面协议约束。"
                 : !a.length ? "先在选品中确定经营方向。" : filter === 1 ? "暂无上架餐品" : "该品类餐品已全部上架",
               216,
               d + c.length * 66 + 19,
@@ -143,10 +143,10 @@ var PantryPage = class extends PrepPage {
   }
   edit(e, o, i = 0) {
     let { p: s, s: r } = this,
-      l = c2(e.k);
+      l = c2(e.k), buffet = e.service==="buffet", banquet=e.service==="banquet";
     this.grid((a) => {
       (this.top("编辑 \xB7 " + B0(e), o),
-        this.tabs(15, 82, 402, 43, ["渠道定价", "规格套餐", "实采成本"], i, (d) =>
+        this.tabs(15, 82, 402, 43, [buffet?"按位定价":banquet?"整桌定价":"渠道定价", "规格套餐", "实采成本"], i, (d) =>
           this.edit(e, o, d),
         ));
       let c = H0(e, !e.channels[0]),
@@ -156,7 +156,7 @@ var PantryPage = class extends PrepPage {
         underCost = e.channels.some((on, idx) => on && e.prices[idx] < estCost);
       this.viewport(137, this.base - 6, i === 0 ? 520 : i === 1 ? 424 + Math.ceil(l.items.length / 2) * 48 : 685, a, (d) => {
         if (i === 0)
-          (this.box(15, d + 2, 402, 234),
+          (e.service ? this.diningCard(e,d,estCost) : (this.box(15, d + 2, 402, 234),
             this.text("销售渠道", 30, d + 24, 16),
             this.text(
               "估算成本 " + K(estCost) + (underCost ? " · 售价低于成本" : " · 建议 " + K(suggestPrice)),
@@ -219,7 +219,7 @@ var PantryPage = class extends PrepPage {
               l1,
               D,
               12,
-            ),
+            )),
             this.text("供应时段", 20, d + 258, 15),
             this.text("主营铺面的租约优先", 406, d + 258, 13, q, "right"),
             this.tabs(15, d + 277, 402, 42, e7, e.period, (u) => (e.period = u)),
@@ -295,9 +295,9 @@ var PantryPage = class extends PrepPage {
                 );
               }),
             this.box(15, d + 224 + Math.ceil(l.items.length / 2) * 48, 402, 168, 13, v1),
-            this.text("每份估算成本 " + K(estCost) + " · 建议价 " + K(suggestPrice), 29, d + 245 + Math.ceil(l.items.length / 2) * 48, 14, r1),
+            this.text("每份估算成本 " + K(estCost) + (e.service?" · 已含在套餐内":" · 建议价 " + K(suggestPrice)), 29, d + 245 + Math.ceil(l.items.length / 2) * 48, 14, r1),
             this.paragraph(i7(c), 29, d + 271 + Math.ceil(l.items.length / 2) * 48, 364, 13),
-            this.button(
+            !e.service && this.button(
               29,
               d + 344 + Math.ceil(l.items.length / 2) * 48,
               374,
@@ -314,7 +314,7 @@ var PantryPage = class extends PrepPage {
             ));
         else {
           let u = d + 5;
-          for (let p of [!1, !0]) {
+          for (let p of e.service ? [false] : [false,true]) {
             let g = ce(e, h, p);
             (this.box(15, u, 402, 261),
               this.text(p ? "外带与外卖" : "堂食", 30, u + 26, 17),
@@ -350,7 +350,7 @@ var PantryPage = class extends PrepPage {
         }
       });
       let f = (d) => {
-        let u = s7(r, { ...e, live: d });
+        let u = s7(r, { ...e, live: d }, e.service ? e.prices[0] : undefined);
         if (u) return s.toast(u, "warn");
         (o(), s.toast(d ? "餐品设置已保存" : "已保存为下架草稿", "ok"));
       };
@@ -361,6 +361,18 @@ var PantryPage = class extends PrepPage {
         () => f(!0),
       );
     });
+  }
+  diningCard(dish,y,cost) {
+    const feast=dish.service==="banquet", unit=feast?"桌":"位";
+    this.box(15,y+2,402,234);
+    this.text(feast?"整桌套餐价":"全店统一票价",30,y+28,17);
+    this.text((feast?"酒席":buffetTypes[buffetType(this.s)].name)+" · 仅堂食",400,y+28,14,D,"right");
+    this.button(28,y+52,376,48,K(dish.prices[0])+" / "+unit+"   ·   "+(feast?"修改桌价":"修改票价"),()=>
+      w2(feast?"每桌套餐价":"每位票价",dish.prices[0],"保存后对全店所有新订单生效。",.01,9999,
+        price=>{ dish.prices[0]=price; this.p.dirty=true; },"price"));
+    this.text(diningSection(dish.k)+" · 本款每份成本约 "+K(cost),30,y+131,15,X);
+    this.text(feast?"本时段上架餐品每人各一份，分批送到桌。":"每位两轮菜品，可另取一份饮料、一份甜品。",30,y+168,14,q);
+    this.text(feast?"每桌收一次套餐价，备货按六人桌估算。":"入场按整桌备料，多次取餐不再收费。",30,y+198,14,q);
   }
   limitSheet(e) {
     this.p.popup(

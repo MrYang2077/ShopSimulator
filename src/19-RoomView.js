@@ -1067,7 +1067,7 @@ function E4(t, n, e, o, i, s = {}) {
       if (b.seat) {
         if (s.layer !== 2) {
           m(b.at, "#176451", !1);
-          if (e.pieces[b.index].id === "setPrivate" && b.stand) m(b.stand,"#197562",!0);
+          if (isDiningRoom(e.pieces[b.index].id) && b.stand) m(b.stand,"#197562",!0);
         }
         continue;
       }

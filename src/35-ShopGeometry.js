@@ -101,7 +101,7 @@ const shopPalette = [
 ];
 // Keep the floor footprint for collision and snapping. Reduce only the visible mesh.
 function shopScale(id) {
-  if (["wall", "door", "mat", "screen"].includes(id)) return [1, 1];
+  if (isDiningRoom(id) || ["wall", "door", "mat", "screen"].includes(id)) return [1, 1];
   if (isBareBar(id) || ["counter", "pass", "prep", "sink"].includes(id)) return [1, 0.83];
   if (id === "fridge" || id === "rack" || id.startsWith("gear:")) return [0.94, 0.82];
   if (seatingCatalog.includes(id) || standaloneTables.has(id) || l2(id)[4]) return [0.73, 0.74];
@@ -174,7 +174,7 @@ function shopModel(g, cam, origin, turn = 0, hit, scale = 1, rise = 1) {
   }
   return { at, p, slab, cyl, rod, corners, order: (a, b) => depth(at(...a)) - depth(at(...b)) };
 }
-function shopFixture(g, cam, obj, style, index, stagedItems) {
+function shopFixture(g, cam, obj, style, index, stagedItems, buffet) {
   const { id, x, y, turn } = obj,
     [title, width, d] = l2(id),
     w = obj.length ?? width;
@@ -214,6 +214,21 @@ function shopFixture(g, cam, obj, style, index, stagedItems) {
       0.026,
     );
   }
+  function tableKit(y=0,z=.83) {
+    if(buffet==="pot"){
+      C(0,y,z,.245,.07,ink);
+      C(0,y,z+.07,.268,.17,metal,"#e45b29");
+      for(let i=-1;i<=1;i++) C(.12*i,y+.055*i,z+.245,.053,.025,i?"#99b459":"#ffe8ab");
+      for(let i of [-1,1]) B(.28*i,y,z+.17,.1,.095,.05,ink);
+    } else if(buffet==="grill"){
+      B(0,y,z,.58,.42,.075,ink,"#ce5b38");
+      for(let j=-3;j<=3;j++) B(.075*j,y,z+.076,.025,.39,.02,dark);
+      for(let j of [-1,1]) B(.12*j,y,z+.1,.145,.21,.05,j<0?"#f5996d":"#bc593d");
+    } else {
+      C(0,y,z,.224,.037,cream);
+      for(let i=-1;i<=1;i++) C(.105*i,y,z+.04,.065,.04,["#86ae48","#e98945","#ffcc54"][i+1]);
+    }
+  }
   function table(w, d, round = false) {
     if (round) {
       C(0, 0, 0, 0.33, 0.075, leg);
@@ -234,6 +249,7 @@ function shopFixture(g, cam, obj, style, index, stagedItems) {
           0.014,
         );
     }
+    if(buffet)return tableKit();
     B(-0.15, -0.12, 0.825, 0.26, 0.17, 0.12, accent, cream);
     B(-0.15, -0.12, 0.95, 0.14, 0.04, 0.063, "#fffdeb");
     cup(0.17, 0.12, 0.83);
@@ -262,7 +278,7 @@ function shopFixture(g, cam, obj, style, index, stagedItems) {
     }
   }
   if (extraTables[id] || extraDecor[id])
-    return shopCollection(id, {B,C,R,p,dot,order,chair,table,herb,feet,cup,wood,leg,cream,dark,trim,accent,ink,w,d,m,front});
+    return shopCollection(id, {B,C,R,p,dot,order,chair,table,tableKit:buffet?tableKit:null,herb,feet,cup,wood,leg,cream,dark,trim,accent,ink,w,d,m,front});
   if (id === "set2" || id === "set4") {
     let group = [[0, 0, () => table(id === "set2" ? 0.83 : 1.48, 0.86)]];
     for (let side of [-1, 1])
@@ -468,7 +484,20 @@ function shopFixture(g, cam, obj, style, index, stagedItems) {
     for (let j = 0; j < 4; j++)
       C(-0.23 + j * 0.148, 0, 0.96, 0.07, 0.036, j % 2 ? trim : "#e97143");
   } else if (id === "pass") {
-    if(stagedItems==="buffet"){
+    if(stagedItems==="饮料"){
+      for(let j of [-1,0,1]){
+        C(j*.39,0,.91,.17,.1,ink);
+        C(j*.39,0,1.01,.146,.37,["#f19a47","#6eac7b","#a35354"][j+1],cream);
+        C(j*.39,0,1.38,.17,.05,steel);
+        B(j*.39,.165,1.12,.067,.12,.06,ink);
+      }
+    } else if(stagedItems==="甜品"){
+      for(let j of [-1,0,1])for(let k of [-1,1]){
+        C(j*.4,k*.13,.92,.125,.06,cream);
+        C(j*.4,k*.13,.98,.102,.108,j?"#efacbb":"#965541");
+        C(j*.4,k*.13,1.09,.046,.052,"#ba3532");
+      }
+    } else if(stagedItems==="菜品"){
       for(let j=-1;j<=1;j++){
         B(j*.4,0,.91,.37,.48,.065,ink,cream);
         for(let k=-1;k<=1;k++) B(j*.4,k*.124,.985,.28,.09,.042,["#cb6143","#7b9c48","#efaa56"][j+1]);
