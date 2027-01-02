@@ -85,17 +85,18 @@ var Workshop = class extends PrepPage {
             ),
         ]),
         s.push(
-          ["退租结算", e.due.release],
+          o.ops?.active ? ["挂牌转让",()=>openStoreManageHub(this,2)] : ["退租结算", e.due.release],
           [
             "申请破产",
             () =>
               e.popup(
                 "结束本局？",
-                "破产后无法在这一局继续筹备。已装修的资产和未还债务会留在结算记录中。",
+                "破产后无法在这一局继续经营。已装修的资产和未还债务会留在结算记录中。",
                 [
                   "确认破产",
                   () => {
-                    ((o.done = "破产"), this.bankrupt());
+                    if (o.ops) o.ops.active=false;
+                    o.done="破产"; e.store(); this.bankrupt();
                   },
                   "#a54223",
                 ],
@@ -104,7 +105,7 @@ var Workshop = class extends PrepPage {
           ],
         ),
         e.popup(
-          "筹备资金",
+          o.ops?.active?"经营资金":"筹备资金",
           "现金 " +
             K(o.cash) +
             " \xB7 已付工资 " +
@@ -151,6 +152,7 @@ var Workshop = class extends PrepPage {
     this.resale = () => {
       let { p: e, s: o } = this,
         i = o.room;
+      if (o.ops?.phase==="open") return e.toast("请在打烊后转卖设备","warn");
       if (h5(o)) return e.toast("施工中的物件暂时不能卖", "warn");
       let s = Object.entries(i.owned)
         .filter(([r, l]) => l >= 1 && !["wall", "water", "power", "door"].includes(r))
@@ -165,7 +167,7 @@ var Workshop = class extends PrepPage {
                 [
                   "确认转卖",
                   () => {
-                    if (i.owned[r] < 1) return;
+                    if (o.ops?.phase==="open" || o.room!==i || h5(o) || i.owned[r] < 1) return;
                     (i.owned[r]--, (o.cash += l));
                     let a = i.owned[r] + (i.reused[r] || 0) + (V6(o).includes(r) ? 1 : 0);
                     for (let c of [i.built, i.draft])
@@ -188,7 +190,7 @@ var Workshop = class extends PrepPage {
       if (!this.v.dishes.length) return this.p.menu();
       if (e.includes("租约已到期")) return this.p.due.release();
       if (/审铺|加盟合同|停业|到期|违规/.test(e)) return this.p.kitchen.license();
-      if (!canPlanOpening(this.s) && /证照|营业登记|许可|验收/.test(e)) return this.open();
+      if (!canPlanOpening(this.s) && /证照|营业登记|许可|验收/.test(e)) return this.teamTab(2);
       if (e.includes("完工后核发经营许可")) return h5(this.s) ? this.wait(this.s.room.until) : this.design();
       if (e.includes("总部验收需要完工并上架餐品")) {
         let rep = this.report();

@@ -2376,7 +2376,7 @@ function Kt(t) {
   let e = n.violations.join("、");
   n.warnings++;
   let fine = 1e3 * n.warnings,
-    o = Math.min(t.cash, fine),
+    o = Math.min(Math.max(t.cash,0), fine),
     shortfall = fine - o;
   return (
     (n.penalty += fine),

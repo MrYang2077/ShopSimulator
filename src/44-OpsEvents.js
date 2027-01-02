@@ -3,12 +3,12 @@
 function opsRepairFault(p, fault, urgent = true) {
   const s = p.s,
     ops = s.ops;
-  if (!ops || !fault) return false;
+  if (!ops || !fault || !ops.faults.includes(fault) || (fault.untilDay && fault.untilDay<=ops.day)) return false;
   if (!urgent && fault.untilDay === ops.day + 1) {
     p.toast("已预约次日维修，无需重复下单", "info");
     return false;
   }
-  const cost = urgent ? fault.urgentCost : fault.normalCost;
+  const cost = urgent ? fault.urgentCost - (fault.untilDay ? fault.normalCost : 0) : fault.normalCost;
   if (s.cash < cost) {
     p.toast("现金不足 " + K(cost) + "，暂无法安排维修", "warn");
     return false;
@@ -40,7 +40,7 @@ function maybeTriggerOpsEvent(p) {
   p.audio?.cue("alert", .34);
   const seed = Math.abs((s.seed || 1) * 41 + ops.day * 73 + (s.mapId || 0) * 17);
   ops.market.nextEventDay = ops.day + 2 + (seed % 3); // every 2–4 days
-  const prevSpeed = ops.speed;
+  const prevSpeed = p.opsLive?.skipping ? (p.opsLive.resumeSpeed || 1) : ops.speed;
   ops.speed = 0; // auto-pause for decision
   const resume = () => {
     if (ops.phase === "open") ops.speed = prevSpeed || 1;
@@ -50,7 +50,7 @@ function maybeTriggerOpsEvent(p) {
     ops.market.log.unshift({ day: ops.day, title, note });
     if (ops.market.log.length > 30) ops.market.log.length = 30;
   };
-  const ask = (title, body, ...choices) => p.drawer.present(title, body, choices, false, void 0, true);
+  const ask = (title, body, ...choices) => p.drawer.present(title, body + (/客诉|抽查/.test(title) ? " 现金不足的部分计入借款。" : ""), choices, false, void 0, true);
 
   const room = h3(s, p.lot);
   const gears = (room.built?.pieces || []).filter((pc) => pc.id === "fridge" || pc.id.startsWith("gear:"));
@@ -75,7 +75,7 @@ function maybeTriggerOpsEvent(p) {
         () => {
           if (s.cash < urgentCost) {
             ops.faults.push(fault);
-            p.toast("现金不足，设备暂带病运行，可去装修页维修", "warn");
+            p.toast("现金不足，设备暂带病运行，可点店内故障横幅维修", "warn");
           } else {
             s.cash -= urgentCost;
             q1(s, "维修/" + ops.day, "抢修" + name, "当日恢复出餐速度", urgentCost);
@@ -94,6 +94,10 @@ function maybeTriggerOpsEvent(p) {
             q1(s, "维修/" + ops.day, "预约维修" + name, "次日恢复", normalCost);
           }
           ops.faults.push(fault);
+          if (!fault.untilDay) {
+            p.toast("现金不足，尚未预约维修","warn");
+            return resume();
+          }
           logEvent(name + "故障", "预约明日修，今日出餐变慢 25%");
           p.toast("已预约明日维修，今日出餐稍慢", "info");
           resume();
@@ -103,7 +107,7 @@ function maybeTriggerOpsEvent(p) {
         "暂不处理（免费，出餐持续变慢）",
         () => {
           ops.faults.push(fault);
-          logEvent(name + "带病运转", "出餐持续变慢，可在装修页随时维修");
+          logEvent(name + "带病运转", "出餐持续变慢，可点店内故障横幅维修");
           p.toast("可在店内横幅或底部「装修」随时安排维修", "warn");
           resume();
         },
@@ -162,9 +166,7 @@ function maybeTriggerOpsEvent(p) {
                     b.qty = 0;
                     if (!(b.sealed > 0)) b.removed = true;
                   }
-                const pay = Math.min(s.cash, 220);
-                s.cash -= pay;
-                q1(s, "卫生/" + ops.day, "食安整改清洁", "主动销毁临期批次", pay);
+                opsCharge(s,220,"食安整改清洁");
                 ops.rating = Number(Math.min(5, ops.rating + 0.06).toFixed(2));
                 logEvent("卫生整改通过", "清理临期批次并深度清洁");
                 p.toast("整改通过，口碑小幅提升", "ok");
@@ -174,12 +176,8 @@ function maybeTriggerOpsEvent(p) {
             [
               "接受处罚（罚 ¥1,000，口碑 -0.25）",
               () => {
-                const fine = 1000,
-                  pay = Math.min(s.cash, fine);
-                s.cash -= pay;
-                if (fine > pay) s.debt = (s.debt || 0) + (fine - pay);
+                opsCharge(s,1000,"食安抽查罚款");
                 ops.rating = Number(Math.max(1.5, ops.rating - 0.25).toFixed(2));
-                q1(s, "罚款/" + ops.day, "食安抽查罚款", "未及时清理过期/临期料", fine);
                 opsAddReview(ops, s, { stars: 2, channel: "堂食", dish: "到店体验", tag: "卫生扣分", text: "听说被抽查通报了，有点担心食材新鲜度。" });
                 logEvent("卫生抽查受罚", "罚款 ¥1,000，口碑下降");
                 p.toast("被罚 ¥1,000 且影响评分", "warn");
@@ -210,8 +208,7 @@ function maybeTriggerOpsEvent(p) {
       [
         "诚恳致歉 + 全额退款安抚（¥45，稳住评分）",
         () => {
-          const pay = Math.min(s.cash, 45);
-          s.cash -= pay;
+          opsCharge(s,45,"客诉退赔");
           ops.rating = Number(Math.min(5, ops.rating + 0.04).toFixed(2));
           logEvent("妥善化解客诉", "退赔 ¥45 赢得顾客谅解");
           p.toast("顾客很满意处理态度，未留差评", "ok");
@@ -221,8 +218,7 @@ function maybeTriggerOpsEvent(p) {
       [
         "退半价安抚（¥20，评分微降）",
         () => {
-          const pay = Math.min(s.cash, 20);
-          s.cash -= pay;
+          opsCharge(s,20,"客诉退赔");
           ops.rating = Number(Math.max(1.5, ops.rating - 0.06).toFixed(2));
           logEvent("折中处理客诉", "退 ¥20，评分小降");
           resume();
@@ -387,6 +383,17 @@ function completeShopSale(p, buyer) {
     sh.since = s.time;
     delete sh.sale;
   }
+  const venture=_1(s);
+  if (venture.service) {
+    clearDining(venture,s);
+    venture.dishes=[];
+  }
+  const active=venture.active;
+  if (active?.site) {
+    (active.priorSites ??= []).push(active.site);
+    delete active.site;
+  }
+  s.leaseExtras=0;
   s.sign = false;
   s.contractRecord = void 0;
   s.openingRecord = void 0;

@@ -1,5 +1,6 @@
 // 第三阶段（上）：3D 店内实时轻挂机驱动、路人/顾客/外卖骑手动画与故障标牌
 
+const routeTrees=new WeakMap();
 // 与装修检查共用前厅网格。以收银/取餐站位为终点，为每格记录下一步。
 function opsRouteTree(shape, grid, target, blocked) {
   if (!grid || !target) return null;
@@ -7,6 +8,21 @@ function opsRouteTree(shape, grid, target, blocked) {
   const index = ([x, y]) => Math.floor(y / f5) * cols + Math.floor(x / f5);
   const root = index(target);
   if (!cells[root]) return null;
+  // 同一动线网格中不同人物反复到访同一工位。只复用静态路径树，逐人重新生成路径。
+  let cache;
+  if (!blocked) {
+    cache=routeTrees.get(grid);
+    if (!cache) routeTrees.set(grid,cache=new Map());
+  }
+  const key=shape?root:~root;
+  if(cache && cache.has(key))return cache.get(key);
+  const remember=tree=>{
+    if(cache) {
+      if(cache.size>=24)cache.delete(cache.keys().next().value);
+      cache.set(key,tree);
+    }
+    return tree;
+  };
   const next = new Int32Array(cells.length).fill(-1);
   const queue = new Int32Array(cells.length);
   next[root] = queue[0] = root;
@@ -31,7 +47,7 @@ function opsRouteTree(shape, grid, target, blocked) {
     path.push(point(root));
     return path;
   }
-  if (!shape) return { from: (pt) => trace(index(pt)) };
+  if (!shape) return remember({ from: (pt) => trace(index(pt)) });
   for (let i = 0; i < entrances.length; i++) {
     const [x, y] = shape.doors[i];
     let start = -1, distance = Infinity;
@@ -40,7 +56,7 @@ function opsRouteTree(shape, grid, target, blocked) {
       const [px, py] = point(cell), dist = Math.hypot(x - px, y - py);
       if (dist < distance) { distance = dist; start = cell; }
     }
-    if (start >= 0) return { doorIndex: i, entry: trace(start), seat: (pt) => trace(index(pt))?.reverse() };
+    if (start >= 0) return remember({doorIndex:i, get entry(){return trace(start);}, seat:pt=>trace(index(pt))?.reverse()});
   }
   return null;
 }
@@ -131,6 +147,8 @@ var OpsLive = class {
     this.crewKey = null;
     this.dirtyTables = [];
     this.clockingOut = false;
+    this.finished=false;
+    this.interrupted=false;
     this.state = null;
     this.clock = 0;
     this.noticeTime = 0;
@@ -138,6 +156,7 @@ var OpsLive = class {
     this.pedBudget = 0;
     this.nextPed = 0;
     this.routeKey = null;
+    this.skipChecked=false;
     this.flow = null;
     this.checkedTables=null;
     this.actors = [];
@@ -243,14 +262,14 @@ var OpsLive = class {
     // 离店的人不占候位名额，吃过的桌子由前厅收拾完再分配。
     const occupied = new Set();
     for (const a of this.actors) {
-      if (a.exiting) continue;
+      if (a.exiting && !(a.sit>0 || a.friends?.some(f=>f.seated || f.sit>0))) continue;
       if (a.chair) occupied.add(a.chair);
       if (a.party) for (const c of a.party) occupied.add(c);
     }
     const mode = this.p?.s?.venture?.service;
     const tableKey = opsTableKey;
     const seats = diningSeats(mode, layout, flow).filter(st => !occupied.has(st) && !this.dirtyTables.includes(tableKey(st)));
-    const privateTables = new Set(this.actors.filter(a=>a.chair && !a.exiting && a.noShare).map(a=>tableKey(a.chair)));
+    const privateTables = new Set(this.actors.filter(a=>a.chair && occupied.has(a.chair) && a.noShare).map(a=>tableKey(a.chair)));
     const tableLoad = new Map();
     for (const st of occupied) {
       const tk = tableKey(st);
@@ -523,8 +542,7 @@ var OpsLive = class {
     a.insideEnd = a.seg + 1 - a.insideStart;
     a.departNormal = a.arriveNormal;
     a.seg = a.insideStart = 0;
-    a.chair = null;
-    a.party = null;
+    // 同伴可能已入座，起身后再释放桌位。
     a.seatIndex = -1;
     a.state = "leave";
     a.exiting = true;
@@ -643,8 +661,8 @@ var OpsLive = class {
         // 堂食顾客在收银台结账瞬间逐单扣料并入账。
         const res = this.settleActor(s, layout, a);
         if (res && !res.ok) {
-          a.chair = null;
-          a.party = null;
+          a.seatIndex = -1;
+          a.exiting = true;
           a.ordered = false;
           a.path = [a.pt, ...a.path.slice(0, a.seg + 1).reverse()];
           a.insideEnd = a.seg + 1 - a.insideStart;
@@ -732,6 +750,8 @@ var OpsLive = class {
     for (const a of this.actors) {
       if (a.outside) continue;
       opsPose(a, elapsed);
+      a.sit = t4((a.sit || 0) + elapsed*(a.seated ? 1 : -1)/330, 0, 1);
+      if(this.skipping)continue;
       const active = a.seg < a.insideStart || a.seg >= a.insideEnd;
       const offset = a.offset || [0,0], target = a.offsetGoal || [0,0];
       const f = 1-Math.exp(-elapsed/132);
@@ -747,12 +767,12 @@ var OpsLive = class {
         }
       }
       a.offset = next;
-      a.sit = t4((a.sit || 0) + elapsed*(a.seated ? 1 : -1)/330, 0, 1);
       a.streetNormal = a.seg < a.insideStart-1 ? a.arriveNormal : a.seg > a.insideEnd ? a.departNormal : null;
       const end = a.path.length-1;
       a.alpha = !a.exiting && !a.ev?.waiter && !a.refilling && a.seg === 0 ? t4(opsDist(a.pt,a.path[0])/1.05,0,1)
         : a.seg === end-1 ? t4(opsDist(a.pt,a.path[end])/1.15,0,1) : a.seg >= end ? 0 : 1;
     }
+    if (this.skipping) return; // 只省略视觉侧移，保留步速、起身和碰撞判定。
     // 刚拐弯或两条队伍汇合时，沿双方现有间距微调，保留既定前进方向。
     const walkers = [];
     const join = (p,grid) => {
@@ -960,7 +980,9 @@ var OpsLive = class {
       room = h3(s, lot),
       layout = room.built || room.draft;
     const kinds = s.venture?.dishes?.length ? s.venture.dishes : [s.kind];
-    const routeKey = JSON.stringify([shape.poly, shape.doors, layout, kinds]);
+    const routeKey = this.skipping && this.routeKey && this.state===s && this.skipChecked
+      ? this.routeKey : JSON.stringify([shape.poly, shape.doors, layout, kinds]);
+    this.skipChecked=!!this.skipping;
     if (this.routeKey == null && this.state == null) {
       this.state = s;
       this.routeKey = routeKey;
@@ -969,7 +991,7 @@ var OpsLive = class {
       this.state = s;
       this.routeKey = routeKey;
     }
-    if (!p.overlay?.shopScene || p.opening.active || p.drawer.active || p.calc.open || p.pending) {
+    if (!this.skipping && (!p.overlay?.shopScene || p.opening.active || p.drawer.active || p.calc.open || p.pending)) {
       this.lastTs = now;
       return false;
     }
@@ -1032,7 +1054,7 @@ var OpsLive = class {
       const skills = staffedSkills(s, onDuty.map(c => c.worker));
       this.actors = this.actors.filter(a => {
         const actorKinds = a.tickets?.length ? a.tickets.map((tk) => tk.dishK) : [a.ev.recipeKind];
-        if ((a.settled && a.service) || a.state === "leave" || a.state === "ready" || a.ev.type === "lost" ||
+        if (a.settled || a.state === "leave" || a.state === "ready" || a.ev.type === "lost" ||
             actorKinds.some((k) => skills.includes(k)) || (onDuty.length && ["serve","collect"].includes(a.state))) return true;
         if (!a.settled) for (const tk of a.tickets?.length ? a.tickets : a.ticket ? [a.ticket] : []) opsCancelPendingTicket(s, tk.id);
         a.settled = true;
@@ -1143,6 +1165,7 @@ var OpsLive = class {
       if (today.closingMs < 60000 &&
           (today.pendingTickets?.length || this.actors.length || this.floats.length ||
             this.dirtyTables.length || this.crew.some(c=>c.worker.id))) return true;
+      if (this.skipping) { this.finished=true; return true; }
       const rec = opsCloseDay(s, lot);
       this.reset();
       p.store?.();
@@ -1191,12 +1214,12 @@ var OpsLive = class {
         }
       }
       const checked = opsFinishKolCheck(s);
-      if (checked) {
+      if (checked && !this.skipping) {
         p.store?.();
         p.toast?.(checked.name + " 核查完成 · " + checked.clue, checked.isFake ? "warn" : "ok");
       }
       if (s.time >= ops.dayCloseAt) return true;
-      if (maybeTriggerOpsEvent(p)) return true;
+      if (!this.skipping && maybeTriggerOpsEvent(p)) return true;
     }
     return true;
   }

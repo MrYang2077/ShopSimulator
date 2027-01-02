@@ -58,7 +58,11 @@ var N2 = "#c45125",
       }
     }
     pair(e, o, i, s = X) {
-      (this.text(o, 30, e, 14, q, "left", !1, 115), this.text(i, 400, e, 15, s, "right", !0, 254));
+      const ctx=this.p.ctx;
+      ctx.font='14px "Microsoft YaHei",sans-serif';
+      const left=t4(Math.ceil(ctx.measureText(String(o)).width)+5,90,210);
+      this.text(o,30,e,14,q,"left",false,left);
+      this.text(i,400,e,15,s,"right",true,358-left);
     }
     paragraph(e, o, i, s, r = 14, l = X) {
       let a = this.p.ctx;

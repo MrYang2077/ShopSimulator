@@ -504,6 +504,7 @@ function opsFreshToday(day) {
 function ensureOps(s, lot) {
   if (s.ops?.active) {
     // 旧档一次性切换为托管补货，之后尊重玩家开关。
+    clearRepairedFaults(s.ops);
     const cfg = s.ops.autoRestock || (s.ops.autoRestock = { source: 0, grade: 1, portions: 15, lastNote: "" });
     if (!cfg.managedV2) {
       cfg.managedV2 = true;
@@ -620,7 +621,7 @@ function opsRentDueAmount(s) {
   const cr = s.contractRecord;
   if (!cr) return 0;
   const ops = s.ops;
-  const elapsedYears = Math.max(0, Math.floor((ops.billing.nextRentAt - cr.at) / (360 * 1440)));
+  const elapsedYears = Math.max(0, Math.floor((ops.billing.nextRentAt - cr.at - (cr.renewalGap||0)) / (360 * 1440)));
   const monthlyRate = Math.round(cr.rate * (1 + (cr.rise || 0) / 100) ** elapsedYears);
   return ops.billing.rentPeriodMonths * (monthlyRate + (cr.management || 0));
 }
@@ -628,7 +629,7 @@ function opsRentDueAmount(s) {
 function opsDailyRentAmort(s) {
   const cr = s.contractRecord;
   if (!cr) return 0;
-  const elapsedYears = Math.max(0, Math.floor((s.time - cr.at) / (360 * 1440)));
+  const elapsedYears = Math.max(0, Math.floor((s.time - cr.at - (cr.renewalGap||0)) / (360 * 1440)));
   const monthlyRate = Math.round(cr.rate * (1 + (cr.rise || 0) / 100) ** elapsedYears);
   return Math.round((monthlyRate + (cr.management || 0)) / 30);
 }
@@ -637,8 +638,16 @@ function opsUpcomingWarnings(s) {
   const ops = s.ops;
   if (!ops?.active) return [];
   const list = [];
+  const brand=s.venture?.active;
+  if (brand && !k2(s,brand)) list.push({kind:"brand",urgent:true,text:"加盟授权失效，请在开门前处理合同"});
+  else if (brand?.brand.supply && ops.billing.nextFranchiseAt-s.time<=7*1440) {
+    const gap=brand.brand.minimum-franchisePurchases(s,ops.billing.nextFranchiseAt);
+    if(gap>0)list.push({kind:"brand",urgent:true,text:"本期总部进货尚差 "+K(gap)+"，不含运费"});
+  }
   const daysToRent = Math.ceil((ops.billing.nextRentAt - s.time) / 1440);
-  if (daysToRent <= 7) {
+  if (s.cash<0) list.push({kind:"cash",urgent:true,text:"现金缺口 "+K(-s.cash)+" · "+Math.max(0,3-(ops.deficitDays||0))+" 天后暂停开门，点现金处理"});
+  if (leaseEnd(s)-s.time<=7*1440) list.push({kind:"lease",urgent:true,text:"租约"+(s.time>=leaseEnd(s)?"已到期，开门时可续租":A1(leaseEnd(s))+"到期")});
+  if (daysToRent <= 7 && ops.billing.nextRentAt<leaseEnd(s)) {
     const amt = opsRentDueAmount(s);
     list.push({
       kind: "rent",
@@ -696,12 +705,11 @@ function opsStartDay(s, lot) {
     if(!menu.some(d=>diningSection(d.k)==="菜品"))return serviceName(s.venture.service)+"至少要供应一款菜品";
   }
   if (!rep.menu.listed) return "菜单暂无上架餐品，请先上架至少 1 款";
-  const win = opsWindow(s, lot);
-  if (s.time < win.openMin) s.time = win.openMin;
-  else if (s.time >= win.closeMin - 15) {
-    const nextDay = Math.floor(s.time / 1440) + 1;
-    s.time = nextDay * 1440 + win.start * 60;
-  }
+  const at=opsNextOpening(s,lot);
+  const issue=checkOpening(s,at,rep.site);
+  if (issue) return issue;
+  s.time=at;
+  if(s.cash>=0) ops.deficitDays=0;
   pantryWriteOff(s);
   ops.billing.lastPayrollAt ??= s.time;
   ops.billing.lastLivingDay ??= Math.floor(s.time / 1440);
@@ -709,14 +717,15 @@ function opsStartDay(s, lot) {
   if(s.firstShop==="learning")s.firstShop="complete";
   ops.speed = ops.speed || 1;
   ops.dayOpenAt = s.time;
-  ops.dayCloseAt = opsWindow(s, lot).closeMin;
+  const win=opsWindow(s,lot);
+  ops.dayCloseAt = win.closeMin;
   if (ops.dayCloseAt <= ops.dayOpenAt) ops.dayCloseAt = ops.dayOpenAt + win.spanMin;
+  ops.dayCloseAt=Math.min(ops.dayCloseAt,leaseEnd(s));
   ops.today = opsFreshToday(ops.day);
   ops.today.openingCash = s.cash;
   opsFinishKolCheck(s);
   ops.delivery.adSpentToday = 0;
   // Clean expired faults / shocks / tempLeave
-  ops.faults = ops.faults.filter((f) => !f.untilDay || f.untilDay > ops.day);
   if (ops.market.priceShock && ops.market.priceShock.untilDay < ops.day) ops.market.priceShock = null;
   ops.market.tempLeave = ops.market.tempLeave.filter((x) => x.day >= ops.day);
   if (ops.kol.active && ops.kol.active.untilDay < ops.day) {
@@ -942,8 +951,8 @@ function opsSettleTicket(s, lot, ticket, cap) {
     ops.presaleRemaining--;
     today.presaleRedeemed++;
     redeemed = true;
-    // 预售券抵扣 1 份主餐；若本桌另加多道菜或小料则差额照常收款
-    redeemOffset = banquet ? orderTotal : ticket.items?.length ? Math.min(orderTotal, ticket.perGuest ?? rawItems[0].unitPrice ?? A3(dish.prices[ch] * firstDayDiscount)) : orderTotal;
+    // 一张券实收 29 元，面值 50 元，不找零。
+    redeemOffset = Math.min(50, orderTotal);
   }
   const payableTotal = Math.max(0, A3(orderTotal - redeemOffset));
 
@@ -1007,10 +1016,12 @@ function opsSettleTicket(s, lot, ticket, cap) {
   const slow = patience && patience.minutes >= Math.max(patience.warn * 1.5, patience.typical * 0.85);
   const speedScore = slow ? 1.5 : waitRatio > 1.25 ? 2.4 : waitRatio > 0.95 ? 3.6 : 4.8;
   const unitPrice = banquet ? orderTotal : buffet ? orderTotal / (ticket.partySize || 1) : ticket.items?.length ? A3(servedItemsPrice / Math.max(1, servedCount)) : orderTotal;
-  const refP = buffet || banquet ? diningPrice({k:s.kind,slot:0,service:s.venture.service}) : ticket.items?.length ? A3(servedRefPrice / Math.max(1, servedCount)) : diningPrice(dish);
+  const pack = buffet || banquet ? ticket.packageQuote || packageQuote(allMenu,ticket.partySize||6) : null;
+  const refP = pack ? pack.reference : ticket.items?.length ? A3(servedRefPrice / Math.max(1, servedCount)) : diningPrice(dish);
   const pRatio = unitPrice / Math.max(1, refP);
   const valueScore = pRatio > 1.35 ? 2.5 : pRatio > 1.15 ? 3.7 : pRatio < 0.92 ? 4.9 : 4.5;
-  const qualityScore = consumed.usedSoon ? 2.3 : consumed.avgGrade >= 1.5 ? 4.9 : consumed.avgGrade < 0.5 ? 3.5 : 4.4;
+  const qualityScore = consumed.usedSoon ? 2.3 : Math.min(5,
+    (consumed.avgGrade >= 1.5 ? 4.9 : consumed.avgGrade < .5 ? 3.5 : 4.4)+(pack?.variety||0)*.06);
   const envScore = ch === 2 ? 4.4 : t4(3.2 + appeal * 0.017 - (frontMask < 3 ? 0.6 : 0), 2.2, 5.0);
   const orderStar = t4(speedScore * 0.3 + valueScore * 0.28 + qualityScore * 0.25 + envScore * 0.17, 1.2, slow ? 3.4 : 5.0);
 
@@ -1037,7 +1048,13 @@ function opsSettleTicket(s, lot, ticket, cap) {
   const revChance = orderStar < 3.6 ? 0.34 : ops.reviews.length < 3 ? 0.45 : 0.16;
   if (rand() < revChance) {
     const authors = ["街坊林姐", "早八阿明", "巷口老周", "写字楼小莉", "宝妈晴晴", "附近小陈", "爱逛吃的阿杰", "加班小吴", "下班小唐", "邻居晓雯"];
-    const pick = (arr) => arr[Math.floor(rand() * arr.length)];
+    const recent = ops.reviews.slice(0,6);
+    const pick = (arr) => {
+      const start=Math.floor(rand()*arr.length);
+      const choices=arr.slice(start).concat(arr.slice(0,start));
+      return choices.find(v=>!recent.some(r=>r.text===v || r.author===v)) ||
+        choices.sort((a,b)=>recent.findIndex(r=>r.text===b)-recent.findIndex(r=>r.text===a))[0];
+    };
     const author = pick(authors);
     const isRegular = patience ? patience.type === "熟客" : orderStar >= 4.2 && ops.regulars > 4 && rand() < 0.35;
     const dn = B0(dish);
@@ -1121,6 +1138,18 @@ function opsSettleTicket(s, lot, ticket, cap) {
             dn + "味道在线、出餐挺顺，价格公道，下次还会再来。",
             "路过进来尝了" + dn + "，整体挺满意，街坊小店挺实在。",
           ]);
+    }
+    if (recent.some(r=>r.text===text)) {
+      const alternatives=tag==="出餐慢"
+        ? ["等得有点久，能提前说一声还要多久就好了。","要赶时间的话，建议避开这家的高峰。","下次想提前点好，到店就能拿。","出餐要是快一点，我会更常来。","等这份"+dn+"花的时间比我预计的长。","后厨今天有点忙，等餐等得着急。"]
+        : tag==="价格偏贵"
+        ? ["这个价位，分量再多一点就好了。","偶尔尝鲜还行，常来有点超预算。","要是有优惠，我愿意再试试。","和周围几家比，价格高了些。","这次花了"+K(unitPrice)+"，比预想的贵。","希望能多几样实惠的选择。"]
+        : tag==="食材不鲜"
+        ? ["食材的口感还有提升空间。","原料的香味不太足。","今天的用料有些影响口感。","这份"+dn+"没有我期待的鲜味。","食材品质再讲究些会更好。","希望店家多留意原料品质。"]
+        : tag==="服务环境"
+        ? ["要是前厅更有条理就好了。","店里的安排还可以更周到些。","这次到店体验一般。","希望多照顾一下刚进门的客人。","前厅还有改进的地方。","用餐体验没达到预期。"]
+        : ["这回选了"+dn+"，下次想换个口味试试。","第一口就觉得挺合胃口。","今天这份"+dn+"值得再点。","打算推荐给附近的朋友。","平常想吃点好的，这家就挺合适。","下次路过还会惦记这家的味道。","这份"+dn+"比预想的更对我胃口。"];
+      text=alternatives.find(v=>!recent.some(r=>r.text===v)) || text;
     }
     // 只让写过评价的堂食客人在用餐时说一句，不额外抽签或写第二条评价。
     if (ch === 0) {
@@ -1270,10 +1299,13 @@ function opsStep(s, lot, dtMin, liveFlow, deferSettle = false) {
 // 按当前渠道实际在售的品类取均值，避免同一品类多上几款就放大权重。
 function opsMarketFit(s, lot, at, groups, listed, delivery) {
   const menu = new Map();
+  const pack=listed[0]?.service ? packageQuote(listed) : null;
   for (const dish of listed) {
     if (delivery ? !dish.channels[2] : !(dish.channels[0] || dish.channels[1])) continue;
     const item = menu.get(dish.k) || { sum: 0, count: 0 };
-    item.sum += dish.prices[delivery ? 2 : dish.channels[0] ? 0 : 1] / (dish.service === "banquet" ? 6 : 1);
+    const price=dish.prices[delivery ? 2 : dish.channels[0] ? 0 : 1];
+    // 整套价格换算为等价单品，再与当地单品消费预算比较。
+    item.sum += pack ? price*D1[dish.k][2]/Math.max(1,pack.reference) : price;
     item.count++;
     menu.set(dish.k, item);
   }
@@ -1329,17 +1361,15 @@ function opsServeSlice(s, lot, until, layout, cap, kinds, flow, deferSettle = fa
   const workers = shopRoster(s).onDuty;
   const skills = staffedSkills(s, workers);
   const hour = n2(curTime, 1440) / 60;
-  const available = T4(s).filter((d) => {
-    const [start, end] = ao[d.period] || ao[0];
-    return d.live && !d.soldOut && hour >= start && hour < end && W0(s, d);
-  });
+  const available = T4(s).filter(d=>d.live && !d.soldOut && inMealPeriod(d,hour) && W0(s,d));
   let listed = available.filter((d) => skills.includes(d.k) && flow.usable.includes(d.k));
   if(s.venture?.service && (!listed.some(d=>diningSection(d.k)==="菜品") ||
       s.venture.service==="banquet" && listed.length!==available.length)) listed=[];
   today.scheduleTarget = workers.length && !available.length ? "menu" : "team";
   today.scheduleAlert = !workers.length ? "当前无人值班，请检查排班"
     : !available.length ? "当前时段没有供应的餐品"
-    : !listed.length ? "当前班次无法制作在售餐品，请检查人员和设备" : "";
+    : !listed.length ? "当前班次无法制作在售餐品，请检查人员和设备"
+    : flow.seats && !workers.some(w=>frontDuties(s,w)&2) ? "无人负责服务，当班员工将临时帮忙收桌" : "";
   s.time = until;
   pantryWriteOff(s);
   const spawned = [];
@@ -1357,7 +1387,7 @@ function opsServeSlice(s, lot, until, layout, cap, kinds, flow, deferSettle = fa
   const appealMult = 0.82 + appeal * 0.0042;
   const ratingMult = 0.55 + Math.max(1, ops.rating) * 0.14;
   const rivalMult = (ops.market.rivalWarUntil >= ops.day ? 0.82 : 1) * (1 / (1 + ops.market.extraRivals * 0.12));
-  const franchiseMult = s.venture?.active ? Math.max(0.65, (s.boost || 1.15) * ops.market.brandDecay) : 1;
+  const franchiseMult = s.venture?.active && k2(s,s.venture.active) ? Math.max(0.65, (s.boost || 1.15) * ops.market.brandDecay) : 1;
   const promoMult =
     (s.team?.promos?.includes(0) && ops.day <= 3 ? 1.12 : 1) *
     (s.team?.promos?.includes(1) && ops.day <= 2 ? 1.15 : 1) *
@@ -1389,9 +1419,10 @@ function opsServeSlice(s, lot, until, layout, cap, kinds, flow, deferSettle = fa
   }
 
   // 2. Price attractiveness across listed dishes
+  const pack=s.venture?.service ? packageQuote(listed) : null;
   let avgPriceRatio = 0;
   for (const d of listed) {
-    const ref = d.service ? diningPrice({k:s.kind,slot:0,service:d.service}) : diningPrice(d);
+    const ref = pack?.reference || diningPrice(d);
     avgPriceRatio += d.prices[0] / Math.max(1, ref);
   }
   avgPriceRatio /= listed.length;
@@ -1403,14 +1434,10 @@ function opsServeSlice(s, lot, until, layout, cap, kinds, flow, deferSettle = fa
   // 4. Demand by channel (with realistic party sizes & dining turnover)
   const isDrink = counterOnly(kinds);
   const curHr = Math.floor(n2(curTime, 1440) / 60);
-  const mealPeak = isDrink
-    ? curHr >= 11 && curHr <= 20 ? 1.25 : 0.72
-    : (curHr >= 7 && curHr <= 9) || (curHr >= 11 && curHr <= 13) || (curHr >= 17 && curHr <= 20)
-      ? 1.45
-      : 0.62;
+  const mealPeak = opsMealPeak(isDrink,curHr);
   const walkMarket = opsMarketFit(s, lot, at, tFlow.groups, listed, false);
   const walkLift = opsFrontExposure(lot) * walkMarket.fit * walkMarket.competition;
-  const baseConvert = walkLift * (isDrink ? 0.058 : 0.052) * mealPeak * appealMult * ratingMult * priceMult * rivalMult * franchiseMult * promoMult * kolMult;
+  const baseConvert = (1+(pack?.variety||0)*.035) * walkLift * (isDrink ? 0.058 : 0.052) * mealPeak * appealMult * ratingMult * priceMult * rivalMult * franchiseMult * promoMult * kolMult;
   const regularBoost = (ops.regulars * 0.14 * mealPeak * step) / Math.max(60, opsWindow(s, lot).spanMin);
   const service = s.venture?.service;
   const primaryKind = listed.find((d) => OPS_FEAST_KINDS.has(d.k))?.k
@@ -1541,6 +1568,7 @@ function opsServeSlice(s, lot, until, layout, cap, kinds, flow, deferSettle = fa
       dishK: leadItem.dishK,
       dishSlot: leadItem.dishSlot,
       unitPrice: basket.unitPrice,
+      ...(pack ? {packageQuote:packageQuote(eligible,partySize)} : {}),
       ...(basket.courses ? {courses:basket.courses} : {}),
       ...(basket.rounds ? {rounds:basket.rounds,roundKinds:basket.roundKinds,perGuest:basket.perGuest} : {}),
       items: basket.items,
@@ -1705,19 +1733,15 @@ function opsRunAutoRestock(s, cap, nextStart = s.time) {
   return cfg.lastNote;
 }
 
-function opsCloseDay(s, lot) {
+function opsCloseDay(s, lot, live) {
   const ops = ensureOps(s, lot);
   if (ops.phase !== "open") return ops.days[0];
-  // 主动快进用统计模拟，正常收尾只认现场收款。
   const room = h3(s, lot);
   const layout = room.built || room.draft;
-  const beforeSkip = ops.today.dineOrders + ops.today.takeoutOrders + ops.today.deliveryOrders;
+  const beforeSkip = ops.today.skipFrom ?? (ops.today.dineOrders + ops.today.takeoutOrders + ops.today.deliveryOrders - (ops.today.skippedOrders||0));
   if (s.time < ops.dayCloseAt) {
-    // 仅玩家主动快进时模拟尚未完成的交易。
-    const kinds = s.venture?.dishes?.length ? s.venture.dishes : [s.kind];
-    const flow = l7(T3(lot), layout, kinds);
-    opsFlushPendingTickets(s, lot, layout, flow.seats);
-    while (s.time < ops.dayCloseAt) opsStep(s, lot, 30, flow, false);
+    const scene=live || new OpsLive({s,lot});
+    advanceClosing(scene,Infinity);
   }
   const t = ops.today;
   // 自然打烊已由现场完成最后一轮服务，超时或无法送达的单子不扣料、不收款。
@@ -1794,7 +1818,7 @@ function opsCloseDay(s, lot) {
 
   // 6. Contract-cycle rent & property billing
   let rentPaid = 0;
-  if (s.contractRecord && s.time >= ops.billing.nextRentAt) {
+  if (s.contractRecord && ops.billing.nextRentAt<leaseEnd(s) && s.time >= ops.billing.nextRentAt) {
     rentPaid = opsRentDueAmount(s);
     s.cash -= rentPaid;
     s.leaseExtras = (s.leaseExtras || 0) + rentPaid;
@@ -1821,11 +1845,22 @@ function opsCloseDay(s, lot) {
         cashEvents.push("加盟月费抽成 -" + K(franchisePaid));
         q1(s, "加盟/月结/" + ops.day, act.brand.name + " · 月度抽成管理费", "月费 " + K(mf) + " + 抽成 " + K(roy), franchisePaid);
       }
+      const warning=franchiseMinimum(s,act,ops.billing.nextFranchiseAt);
+      if(warning)cashEvents.push(warning);
       ops.billing.franchiseRevPool = 0;
       ops.billing.nextFranchiseAt += 30 * 1440;
     }
   }
 
+  if(act) {
+    const prior=act.penalty||0;
+    const result=Kt(s);
+    if(result) {
+      dailyFranchiseAccrued+=(act.penalty||0)-prior;
+      cashEvents.push(result);
+      if (!s.venture.active) ops.autoRestock.source=0;
+    }
+  }
   // 8. Overdue supplier credit late fee (1%/day)
   let lateFee = 0;
   for (const ord of s.provisions?.orders || []) {
@@ -1845,7 +1880,7 @@ function opsCloseDay(s, lot) {
 
   // 9. Presale expiry refund after day 7
   if (s.team?.presale && !s.team.presale.cancelled && ops.day >= 7 && ops.presaleRemaining > 0) {
-    const unitVal = Math.round((s.team.presale.income || 0) / Math.max(1, s.team.presale.count || 1));
+    const unitVal = Math.round((s.team.presale.income ?? U2(s)) / Math.max(1, s.team.presale.count || 1));
     const refundAmt = ops.presaleRemaining * unitVal;
     if (refundAmt > 0) {
       s.cash -= refundAmt;
@@ -1895,6 +1930,7 @@ function opsCloseDay(s, lot) {
     kolCut: Math.round(t.kolCut),
     dayPayroll: Math.round(dayPayroll),
     rentAmort,
+    franchiseCost:dailyFranchiseAccrued,
     livingInterest: livingCost + debtInterest,
     accruedProfit,
     cashDelta: Math.round(cashDelta),
@@ -1927,11 +1963,13 @@ function opsCloseDay(s, lot) {
 
   // 12. Run optional auto-restock at close time, then advance cleanly to next opening prep time
   ops.day++;
+  clearRepairedFaults(ops);
   ops.phase = "prep";
   const beforeRestock = s.cash;
-  record.autoRestockNote = opsRunAutoRestock(s, cap, nextStart);
+  record.autoRestockNote = nextStart>=leaseEnd(s) ? "租约到期，暂停补货" : opsRunAutoRestock(s, cap, nextStart);
   record.restockPaid = A3(beforeRestock - s.cash);
   record.cashEnd = Math.round(s.cash);
+  ops.deficitDays=s.cash<0 ? (ops.deficitDays||0)+1 : 0;
   // 开门余额还涵盖日间手动采购、达人合作、赊账还款等操作。旧档没有该字段，沿用差额。
   record.cashDelta = t.openingCash == null
     ? Math.round(cashDelta - record.restockPaid)

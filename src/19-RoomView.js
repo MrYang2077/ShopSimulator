@@ -919,14 +919,17 @@ function E4(t, n, e, o, i, s = {}) {
       let x = -1,
         v = 0;
       for (let w = n.left||0; w < (n.left||0)+n.w; w += 0.5) {
-        let k = z5(n.poly, w + 0.25, y + 0.25) ? Y5(e, w, y) : -1;
+        const margin=Math.max(.25,13/c), mid=w+.25, row=y+.25;
+        const free=z5(n.poly,mid,row-margin) && z5(n.poly,mid,row+margin)
+          && !e.pieces.some(pc=>$6(pc,mid,row,margin));
+        let k=free?Y5(e,w,y):-1;
         ((v = k === x ? v + 1 : 1),
           (x = k),
           k >= 0 && (v > m[k] || v===m[k]&&Math.abs(y-n.h/2)<.3) && ((m[k] = v), (b[k] = r.pixel([w + 0.5 - v * 0.25, y + 0.25]))));
       }
     }
     m.forEach((y, x) => {
-      (y * c) / 2 >= 35 &&
+      (y * c) / 2 >= 54 &&
         L4(t, s.bar && x === 1 ? "吧台" : Y6[x], ...b[x], "#fffbee", 12, "#463627ca");
     });
   }

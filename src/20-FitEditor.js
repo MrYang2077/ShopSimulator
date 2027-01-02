@@ -6,7 +6,7 @@ var F4 = (t) => JSON.parse(JSON.stringify(t)),
         building = T3(s),r=shopLevel(building,currentStorey(o,s)),
         l = h3(i, s),
         a = e.length ? P4(e) : ["counter", "sink", "fridge"],
-        c = [],
+        c = [], redoStack = [],
         f = 0,
         d = 0,
         u = 0,
@@ -46,7 +46,7 @@ var F4 = (t) => JSON.parse(JSON.stringify(t)),
             (o.dirty = !0));
         },
         Z = (L) => {
-          O() || (c.push(T()), c.length > 40 && c.shift(), (l.draft = L), z());
+          O() || (redoStack.length=0, c.push(T()), c.length > 40 && c.shift(), (l.draft = L), z());
         },
         furnish = (selected) => {
           if (O()) return;
@@ -82,7 +82,15 @@ var F4 = (t) => JSON.parse(JSON.stringify(t)),
         undo = () => {
           if (O()) return;
           if (!c.length) return o.toast("没有更多记录");
+          redoStack.push(T());
           l.draft=c.pop();
+          z();
+        },
+        redo = () => {
+          if (O()) return;
+          if (!redoStack.length) return o.toast("没有可恢复的操作");
+          c.push(T());
+          l.draft=redoStack.pop();
           z();
         },
         clearDraft = () => {
@@ -283,29 +291,13 @@ ${L.total < 0 ? "净返还" : "合计"} ` +
             x={...Y0(),spin:x.spin};
             z();
           });
-          (u1(12, 139, 54, 32, "复位", () => {
-            x = {...Y0(),spin:r.level?3:0};
-          }),
-            u1(300, 139, 55, 32, "撤销", undo, "white", c.length ? D : q),
-            u1(363, 139, 56, 32, "重做", clearDraft, "white", r1),
-            w ||
-              (u1(74, 139, 42, 32, "\u2212", () => m1(1 / 1.35), "white", X, 20),
-              u1(124, 139, 42, 32, "＋", () => m1(1.35), "white", X, 19)),
-            f === 0 &&
-              !w &&
-              u1(
-                176,
-                139,
-                111,
-                32,
-                y ? "自动对齐 · 开" : "自动对齐 · 关",
-                () => {
-                  y = !y;
-                },
-                y ? l1 : "white",
-                y ? D : q,
-                13,
-              ));
+          u1(10,137,52,36,"复位",()=>{x={...Y0(),spin:r.level?3:0};});
+          u1(67,137,39,36,"－",()=>m1(1/1.35),"white",X,20);
+          u1(111,137,39,36,"＋",()=>m1(1.35),"white",X,20);
+          if (f===0) u1(155,137,78,36,y?"对齐 · 开":"对齐 · 关",()=>{y=!y;},y?l1:"white",y?D:q,13);
+          u1(239,137,55,36,"撤销",undo,"white",c.length?D:q);
+          u1(299,137,55,36,"恢复",redo,"white",redoStack.length?D:q);
+          u1(366,137,55,36,"清空",clearDraft,"#ffede7",r1);
           if (spatial) {
             u1(
               349,
@@ -332,37 +324,6 @@ ${L.total < 0 ? "净返还" : "合计"} ` +
               if (w) this.text("每格 0.5 米",180,$-26,13,X,"center");
             }
           }
-          if (f === 0 && w && !o.chartTouch) {
-            const [cx, cy] = e1.pixel([w.x, w.y]);
-            const spread = Math.min(
-              91,
-              Math.max(50, Math.min(1.4, (A2(w)[0] + A2(w)[1]) * 0.4) * e1.m + 24),
-            );
-            const row = t4(cy - this.y - 17, 180, $ - 85);
-            const center = t4(cx, spread + 24, 408 - spread);
-            u1(
-              center - spread - 20,
-              row,
-              40,
-              35,
-              "↻",
-              () => previewPiece({ ...w, turn: (w.turn + 1) % 4 }, p),
-              "#fff4cb",
-              r1,
-              24,
-            );
-            u1(
-              center + spread - 20,
-              row,
-              40,
-              35,
-              M ? "×" : "✓",
-              () => (M ? z() : _(w, p)),
-              M ? r1 : D,
-              "white",
-              22,
-            );
-          }
           if (!w)
             u1(
               250,
@@ -381,7 +342,7 @@ ${L.total < 0 ? "净返还" : "合计"} ` +
             this.box(20, $ - 16, F * e1.m, 2, 1, U1),
             this.text(F + "m", 20 + (F * e1.m) / 2, $ - 23, 11, X, "center")),
             this.box(0, $, 432, this.base + 60 - $, 14, "#fff8e8", "#b98d60"));
-          let I = [];
+          let I = [], pages=1;
           if (f === 0) {
             let j = a.filter((t1) => !L.pieces.some((n1) => n1.id === t1)),
               N = [
@@ -418,6 +379,7 @@ ${L.total < 0 ? "净返还" : "合计"} ` +
               },
             );
             let W = N[d];
+            pages=Math.ceil(W.length/5);
             u >= W.length && (u = 0);
             let H = W.slice(u, u + 5),
               Y = W.length > 5 ? 73 : 82;
@@ -431,15 +393,15 @@ ${L.total < 0 ? "净返还" : "合计"} ` +
                 G.translate(i1 + (Y - 4) / 2, this.y + s1 + 20),
                 shopThumbnail(G, t1, L.style, Y - 8, 36),
                 G.restore(),
-                this.text(c1, i1 + (Y - 4) / 2, s1 + 46, 12, X, "center", !0, Y - 6),
+                this.text(c1, i1 + (Y - 4) / 2, s1 + 46, c1.length>4?11:12, X, "center", !0, Y - 6),
                 this.text(ne(i, L, t1), i1 + (Y - 4) / 2, s1 + 64, 11, D, "center", !0, Y - 7),
                 I.push({ x: i1, y: s1 + this.y, w: Y - 4, h: 76, id: t1 }),
                 this.hit(i1, s1, Y - 4, 76, () => J(t1)));
             }),
               W.length > 5 && (() => {
                 const count = Math.ceil(W.length / 5), page = u / 5;
-                u1(378, $ + 47, 44, 32, "上页", () => { u = ((page + count - 1) % count) * 5; }, "white", X, 12);
-                u1(378, $ + 93, 44, 32, "下页", () => { u = ((page + 1) % count) * 5; }, l1, D, 12);
+                u1(378, $ + 43, 44, 36, "上页", () => { u = ((page + count - 1) % count) * 5; }, "white", X, 12);
+                u1(378, $ + 93, 44, 36, "下页", () => { u = ((page + 1) % count) * 5; }, l1, D, 12);
                 this.text((page + 1) + "/" + count, 400, $ + 86, 11, q, "center");
               })());
             let U = $ + 132;
@@ -465,14 +427,14 @@ ${L.total < 0 ? "净返还" : "合计"} ` +
                 },
                 s1 = o1.id === "wall";
               (s1
-                ? (u1(w ? 142 : 148, U, w ? 46 : 48, 34, "\u221210cm", () => i1(-0.1), v1, r1, 11),
-                  u1(w ? 191 : 200, U, w ? 46 : 48, 34, "+10cm", () => i1(0.1), v1, r1, 11))
+                ? (u1(w ? 142 : 148, U, w ? 46 : 48, 38, "\u221210cm", () => i1(-0.1), v1, r1, 11),
+                  u1(w ? 191 : 200, U, w ? 46 : 48, 38, "+10cm", () => i1(0.1), v1, r1, 11))
                 : w ||
                   u1(
                     165,
                     U,
                     74,
-                    34,
+                    38,
                     "再摆一件",
                     () => {
                       if (w) return z();
@@ -487,7 +449,7 @@ ${L.total < 0 ? "净返还" : "合计"} ` +
                   w ? 242 : 253,
                   U,
                   w ? 48 : 57,
-                  34,
+                  38,
                   "旋转",
                   () => (w ? previewPiece : _)({ ...o1, turn: (o1.turn + 1) % 4 }, p),
                   l1,
@@ -497,7 +459,7 @@ ${L.total < 0 ? "净返还" : "合计"} ` +
                   w ? 294 : 315,
                   U,
                   w ? 48 : 55,
-                  34,
+                  38,
                   w ? "取消" : "移除",
                   () => {
                     if (w) return z();
@@ -546,14 +508,14 @@ ${L.total < 0 ? "净返还" : "合计"} ` +
                       354,
                       U,
                       67,
-                      34,
+                      38,
                       "放下",
                       () => _(w, p),
                       M ? "#e3d5bc" : D,
                       M ? q : "white",
                       13,
                     )
-                  : u1(375, U, 45, 34, "完成", () => z(), "white", q, 12));
+                  : u1(375, U, 45, 38, "完成", () => z(), "white", q, 12));
             } else if (autoPlans.has(L) && !d) {
               const count=diningSeats(i.venture?.service,L,E()).length;
               u1(12,U,288,35,N0[L.style]+" · "+count+" 座 · 查看动线 ›",layoutInfo,l1,D,14);
@@ -775,12 +737,17 @@ ${L.total < 0 ? "净返还" : "合计"} ` +
                       ? e1.pick(j, N)
                       : L.pieces.reduce((d1, z1, w1) => (onStorey(r,z1.x)&&$6(z1, ...H, 0.06) ? w1 : d1), -1)
                     : -1,
-                c1 = !1,
+                c1 = !1, swipe = 0,
                 x1 = x.dx,
                 S1 = x.dy,
                 b1 = f === 1 && z5(r.poly, ...H);
               return (
                 (o.onRelease = () => {
+                  if (swipe) {
+                    u=((u/5+pages+swipe)%pages)*5;
+                    o.dirty=true;
+                    return;
+                  }
                   if (f === 3) {
                     if (!c1) {
                       let z1 =
@@ -809,6 +776,11 @@ ${L.total < 0 ? "净返还" : "合计"} ` +
                   ((k = void 0), (W || b1 || s1 !== -1 || i1) && o.store());
                 }),
                 (d1, z1) => {
+                  if (W && pages>1 && z1>=W.y-8 && Math.abs(d1-j)>Math.abs(z1-N)*1.5) {
+                    swipe=Math.abs(d1-j)>24 ? Math.sign(j-d1) : 0;
+                    return;
+                  }
+                  swipe=0;
                   if (!c1 && Math.hypot(d1 - j, z1 - N) < 4) return;
                   if (((c1 = !0), b1)) {
                     k = [H, e1.world(d1, z1)];
@@ -857,17 +829,22 @@ ${L.total < 0 ? "净返还" : "合计"} ` +
                 }
               );
             }),
-            w || M)
+            f===0 && (w || M || p>=0))
           ) {
+            const [,flow,index]=markData();
+            const issue=flow.issues.find(it=>it.index===index)?.reason;
+            if (!issue && !w && !M) return;
             let j =
               (M ? M + " \xB7 可旋转拖动" : "") ||
+              (issue==="餐桌旁没有可用座位"?"缺少座椅，请在桌旁放椅子":issue) ||
               (w?.id === "wall"
                 ? "隔断 " + (w.length ?? 1).toFixed(2) + " 米"
                 : _6(L, w, p)
                   ? "确认后在隔断上开门"
                   : l2(w.id)[0] + (v ? " · 已对齐" : " · 拖动调整"));
-            (this.box(94, 140, 192, 32, 12, M ? r1 : D),
-              this.text(j, 190, 156, 13, "white", "center", !0, 181));
+            const row=$-84;
+            this.box(67,row,298,31,12,M||issue?r1:D);
+            this.text(j,216,row+16,13,"white","center",true,284);
           }
         });
       resume();

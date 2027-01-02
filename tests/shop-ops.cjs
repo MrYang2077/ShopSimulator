@@ -284,6 +284,16 @@ function test() {
     assert.equal(ops.today.dineOrders,3);
     assert.equal(A3(s.cash-cash),388*3);
     assert.deepEqual(Object.values(ops.today.dishSold),[18,18,18,18]);
+    const large=F4(s);
+    large.ops.presaleRemaining=1;
+    const rich=T4(s).filter(d=>d.k===38).slice(0,7).concat(dishes.filter(d=>d.k!==38)).map(d=>({...d,live:true}));
+    const quote=packageQuote(rich,6);
+    assert(quote.variety>=7 && quote.reference>928/1.35 && quote.reference>=quote.cost*2.39);
+    assert(packageQuote(rich,8).reference>quote.reference);
+    const voucher={...order(4),ch:0,dishK:s.kind,dishSlot:0,partySize:4,presale:true,seed:1};
+    assert.equal(opsSettleTicket(large,lot,voucher,cap).amount,338);
+    assert.equal(large.ops.presaleRemaining,0);
+    assert.equal(large.ops.today.presaleRedeemed,1);
     const restricted=dishes.map(d=>({...d,limit:5}));
     assert.equal(banquetBasket(restricted,6,1),null);
   }
@@ -405,7 +415,7 @@ function test() {
   assert(pe(s, lot));
   assert.equal(s.done, "正式开业");
   assert(!canPlanOpening(s));
-  checkTeamTabs(s, 2, ["招聘","排班"], 0);
+  checkTeamTabs(s, 2, ["招聘","排班","证照"], 2);
   assert(!preparationRows(p.workshop).rows.some(row => /经营许可|总部验收/.test(row.title)));
   assert.deepEqual(s.team.permit, permitBefore);
   const promoted = F4(s);
@@ -421,9 +431,90 @@ function test() {
   assert(isOperating(s));
   assert.equal(s.ops.day, 1);
   assert.equal(s.ops.phase, "prep");
-  checkTeamTabs(JSON.parse(JSON.stringify(s)), 3, ["招聘","排班"], 0);
-  checkTeamTabs(s, 1, ["招聘","排班"], 1);
+  checkTeamTabs(JSON.parse(JSON.stringify(s)), 3, ["招聘","排班","证照"], 0);
+  checkTeamTabs(s, 1, ["招聘","排班","证照"], 1);
   assert.deepEqual(s.team.permit, permitBefore);
+
+  // 营业中的合同、资金、许可和采购边界。
+  {
+    const state=F4(s), preview=openingForecast(state,lot);
+    assert(preview.total>0 && preview.portions>=5 && preview.portions<=150);
+    assert.deepEqual([20,21,23,0,1.99,2].map(h=>inMealPeriod({period:5},h)),[false,true,true,true,true,false]);
+    const debt=state.debt||0;
+    state.cash=-600;
+    for(const price of [45,20,220])opsCharge(state,price,"测试退赔");
+    assert.equal(state.cash,-600);
+    assert.equal(state.debt,debt+285);
+    state.ops.deficitDays=3;
+    assert.match(opsStartDay(state,lot),/资金缺口/);
+    state.cash=500000;
+    state.team.permit.scope=[];
+    assert.match(opsStartDay(state,lot),/经营许可/);
+    assert(U9(state,K8(state,lot).site));
+    state.time=state.team.permit.readyAt;
+    assert.equal(opsStartDay(state,lot),"");
+    assert.equal(state.ops.deficitDays,0);
+    assert.match(s7(state,{...N8(2,0),live:true}),/增补/);
+    const start=state.time;
+    assert.equal(fe(state,{source:3,grade:1,credit:true,quantities:{牛奶:10}},cap,start),"");
+    const index=state.provisions.orders.length-1;
+    assert(state.provisions.orders[index].arrival>start);
+    assert.equal(ue(state,index),"");
+    assert.equal(state.time,start);
+    let warning="";
+    new Workshop({s:state,toast(msg){warning=msg;}}).resale();
+    assert.match(warning,/打烊/);
+    const fault={id:"fridge",name:"冷柜",normalCost:210,urgentCost:540,untilDay:0};
+    const game={s:state,toast(){}};
+    state.ops.faults.push(fault);
+    assert(opsRepairFault(game,fault,false));
+    state.time=state.ops.dayCloseAt;
+    opsCloseDay(state,lot);
+    assert.equal(state.ops.faults.length,0);
+    assert(!opsRepairFault(game,fault,true));
+    const before=state.cash;
+    state.contractRecord={...u4(state,$1(state),state.time),at:state.time-360*1440,years:1};
+    state.team.permit.lease=r6(state);
+    const cost=renewalAmount(state);
+    assert.match(opsStartDay(state,lot),/租约已到期/);
+    assert(renewShop(state,lot));
+    assert(!renewShop(state,lot));
+    assert.equal(state.cash,before-cost);
+    assert.equal(opsStartDay(state,lot),"");
+    assert.equal(r7(state).lease.end,leaseEnd(state));
+    assert.equal(r7(state).lease.nextLease,state.ops.billing.nextRentAt);
+  }
+  {
+    const state=F4(s),brand=m8[0].map((_,i)=>x5(state,0,i)).find(b=>b.status!=="已停业");
+    const act=state.venture.active={at:state.time,brand:{...brand,supply:true,minimum:100},
+      site:{unit:state.local.networkId},city:state.mapId,nextCheck:state.time+9999,
+      violations:[],written:[],warnings:0,penalty:0,paid:0};
+    act.at-=brand.term*365*1440;
+    assert.match(opsStartDay(state,lot),/加盟授权/);
+    act.at=state.time;
+    assert.equal(opsStartDay(state,lot),"");
+    state.ops.billing.nextFranchiseAt=state.ops.dayCloseAt;
+    state.provisions.orders.push({at:state.time,supplierId:4,total:115,goods:90,freight:25,arrival:state.time});
+    state.time=state.ops.dayCloseAt;
+    const rec=opsCloseDay(state,lot);
+    assert(rec.cashEvents.some(e=>e.includes("总部月采购不足")));
+    assert.equal(act.warnings,1);
+    assert.equal(act.penalty,1000);
+    assert.equal(Kt(state),"");
+  }
+  {
+    const state=F4(s), ui={s:state,p:{store(){},toast(){},popup(title,msg,...choices){this.choices=choices;}}};
+    state.ops.reviews=[{stars:1},{stars:2},{stars:5},{stars:1,replied:true}];
+    state.cash=29;
+    replyAllReviews(ui);
+    ui.p.choices[1][1]();
+    assert.equal(state.cash,29);
+    assert(!state.ops.reviews[0].replied);
+    state.cash=30;
+    ui.p.choices[1][1]();
+    assert.equal(state.cash,0);
+    assert.deepEqual(state.ops.reviews.map(r=>!!r.replied),[true,true,false,true]);
+  }
 
   // 营业使用看铺时的客群、招牌可见度、路网人口和营业中竞品。
   {
@@ -492,6 +583,40 @@ function test() {
     const selected=choices.filter(c=>c[2]==="#e66415");
     assert.equal(selected.length,1);
     assert.match(selected[0][0],/^✓ 生鲜配送/);
+  }
+
+  // 真实营业切片跨过午夜，夜宵到凌晨两点才下架。
+  {
+    const state=F4(s);
+    assert.equal(opsStartDay(state,lot),"");
+    const night=p.all.find(l=>e2(l.seed,l.shop.networkId,l.area,l.mapId).close===1440);
+    const layout=state.room.built, flow=l7(T3(lot),layout,[0],true);
+    r5(state,night);
+    state.team.permit.lease=r6(state);
+    for (const d of T4(state).filter(d=>d.live)) assert.equal(s7(state,{...d,period:5}),"");
+    state.time=(Math.floor(state.time/1440)+1)*1440-1;
+    state.ops.dayCloseAt=state.time+181;
+    setHours(state.team.owner,Array(7).fill(0xffffff),state.team,state);
+    const slice=min=>opsServeSlice(state,night,state.time+min,layout,cap,[0],flow,true);
+    slice(1);
+    slice(60);
+    assert.equal(state.ops.today.scheduleAlert,"");
+    slice(60);
+    assert.equal(state.ops.today.scheduleAlert,"");
+    slice(1);
+    assert.match(state.ops.today.scheduleAlert,/没有供应/);
+  }
+  {
+    const sim=F4(s),game=new Play();
+    game.load(sim);
+    assert.equal(opsStartDay(sim,game.lot),"");
+    sim.ops.market.nextEventDay=1;
+    sim.ops.dayCloseAt=sim.time+90;
+    const scene=game.opsLive=new OpsLive(game);
+    skipTrading(game.workshop,scene);
+    assert(game.drawer.locked && scene.interrupted && sim.ops.speed===0);
+    assert(sim.ops.today.eventFired && sim.time<sim.ops.dayCloseAt);
+    assert.equal(sim.ops.phase,"open");
   }
 
   // 自动报损只处理已到货的现货，保留应付、预付与其他批次；重读和重复执行不重记。
@@ -593,6 +718,7 @@ function test() {
   assert(!warning(paid));
   paid.cash = cashBeforeRepay; // align baseline cash for late-fee comparison below
   paid.contractRecord = {...u4(paid, $1(paid), paid.time), powerRate: 0.9, waterRate: 4};
+  paid.team.permit.lease = r6(paid);
   assert.equal(opsStartDay(paid, lot), "");
   const paidDay = opsCloseDay(paid, lot);
   assert.equal(paidDay.lateFee, 0);
@@ -1179,8 +1305,17 @@ function test() {
   const skip = F4(s);
   skip.time = initialTime - 40;
   opsStartDay(skip, lot);
+  const watched=F4(skip), normal=runLive(watched);
+  watched.ops.speed=3;
+  try {
+    openDaySummary=()=>{};
+    for(let t=1100;t<400000 && watched.ops.phase==="open";t+=100) normal.tick(t);
+  } finally { openDaySummary=showSummary; }
+  assert.equal(watched.ops.phase,"prep");
   const skipCash = skip.cash;
   const skipped = opsCloseDay(skip, lot);
+  for(const k of ["orders","netRev","dineOrders","queueLost","stockLost","seatLost","cashEnd"])
+    assert.equal(skipped[k],watched.ops.days[0][k],"观看与快进 "+k);
   assert(skipped.restockPaid > 0);
   assert.equal(skipped.skippedOrders, skipped.orders);
   assert.equal(skipped.cashEnd, skip.cash);
@@ -1349,9 +1484,34 @@ function test() {
       if(live.crew.some(c=>!c.worker.id && c.action==="clean")) wiping++;
     }
     assert(wiping>20 && !live.crew.includes(server) && !live.dirtyTables.length);
+    const spare=new OpsLive({s:state});
+    spare.flow=twoTableFlow;
+    const cashier={...waiter,role:2,frontDuties:1};
+    spare.crew=[{worker:cashier,on:true,pt:group.chair.stand.slice()}];
+    spare.dirtyTables=[opsTableKey(group.chair)];
+    dispatchCleaning(spare,state);
+    assert.equal(spare.crew[0].job?.action,"clean");
     assert.equal(server.alpha,0);
     assert.equal(seat().length,0);
     assert.equal(live.actors.at(-1).chair.index,group.chair.index);
+  }
+  {
+    const state=F4(s);
+    assert.equal(opsStartDay(state,lot),"");
+    const scene=runLive(state);
+    scene.flow=twoTableFlow;
+    const ev={type:"customer",channel:0,recipeKind:0,orderMode:"counter",partySize:2};
+    scene.spawnActors(twoTableShape,twoTablePlan,twoTableFlow,[ev,ev]);
+    const a=scene.actors[0];
+    a.outside=false;
+    a.friends[0].seated=true;
+    a.friends[0].sit=1;
+    a.state="pay";
+    scene.settleActor=()=>({ok:false});
+    scene.crew=[{worker:{id:0},on:true,pt:a.counter.stand,job:{action:"cash",station:a.counter,actor:a,path:[],seg:0,remaining:0}}];
+    scene.runService(state,twoTablePlan,50);
+    assert(a.exiting && a.chair && a.friends[0].seated);
+    assert(scene.spawnActors(twoTableShape,twoTablePlan,twoTableFlow,[ev])[0]?.waitForSeat);
   }
   const spreadLive = new OpsLive({});
   spreadLive.spawnActors(twoTableShape, twoTablePlan, twoTableFlow, [
@@ -1429,7 +1589,7 @@ function test() {
   const cashBeforeRepair = s.cash;
   assert(opsRepairFault(p, fault, true));
   assert.equal(s.ops.faults.length, 0);
-  assert.equal(s.cash, cashBeforeRepair - 500);
+  assert.equal(s.cash, cashBeforeRepair - 300);
   assert.equal(s.ops.kol.pool.length, 3);
   p.drawer.present("测试必选弹窗", "测试内容", [["确认", () => {}]], false, void 0, true);
   assert.equal(p.drawer.locked, true);
@@ -1597,6 +1757,17 @@ function test() {
     assert(saw.has("qr") && saw.has("cook") && saw.has("serve"), "QR table must go qr -> cook -> serve");
     assert(grp.settled && grp.meal, "QR table should settle at seat and receive meal");
     assert(grp.friends.every(f=>f.seated));
+    // 已扣料付款的普通桌即使换班后无人会做，仍能等到餐且不会重复收款。
+    const balance=qrState.cash;
+    qrState.team.autoPlan=false;
+    for(const w of M3(qrState))w.rota.fill(0);
+    qrState.ops.speed=1;
+    qrState.ops.phase="open";
+    qrState.ops.today.eventFired=true;
+    grp.state="cook";grp.wait=0;grp.meal=false;
+    for(let t=100;t<15000 && !grp.meal;t+=100) qrLive.tick(t);
+    assert(grp.meal && grp.seated);
+    assert.equal(qrState.cash,balance);
     assert(maxEatWait >= 95 * 1250 - 200, "hotpot meal wait should match 95 game minutes, got " + maxEatWait);
   }
 
@@ -1610,8 +1781,11 @@ function test() {
   haggleTransferBuyer(s, buyer, buyer.offer + 200);
   const cashBeforeSale = s.cash;
   const savedSkills = F4(s.venture.skills);
+  Object.assign(s.venture,{service:"buffet",buffetType:"pot",diningRate:189,manualRate:true});
   assert(completeShopSale(p, buyer));
   assert.equal(s.sign, false);
+  assert(!s.venture.service && !s.venture.diningRate && !s.venture.buffetType);
+  assert.deepEqual(s.venture.dishes,[]);
   assert.equal(s.ops, undefined);
   assert.deepEqual(s.venture.skills, savedSkills, "learned skills preserved after transfer sale");
   assert(s.cash !== cashBeforeSale, "net transfer proceeds settled into cash");

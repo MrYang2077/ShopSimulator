@@ -553,9 +553,7 @@ function G8(t) {
     let x = 432 / u.length,
       v = x * (y + 0.5);
     (p === "shop"
-      ? (t.box(v - 40, l + 13, 80, 26, 12, b),
-        n.icon(p, v - 27, l + 25, 23),
-        n.text("空铺 " + c, v + 13, l + 26, 13, X, "center", !0, 55))
+      ? (t.box(v-18,l+13,36,26,12,b),n.icon(p,v,l+25,26))
       : (t.box(v - 18, l + 13, 36, 26, 12, b),
         p === "message"
           ? (n.box(v - 12, l + 16, 24, 18, 4, "#fffbde", X),
@@ -569,7 +567,7 @@ function G8(t) {
             s.stroke(),
             s.restore())
           : n.icon(p, v, l + 25, 26)),
-      n.text(g, v, l + 54, 15, X, "center"),
+      n.text(p==="shop"?"找铺 · "+c:g, v, l + 54, 15, X, "center",true,98),
       n.hit(y * x, l + 3, x, 70, m));
   }),
     e.done &&

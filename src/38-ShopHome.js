@@ -485,11 +485,11 @@ function openShopScene(page) {
     dot(280, 32, 11, "#ffbf3e", 11, "#b46222", 1.5);
     label("¥", 280, 33, 14, ink);
     label(K(s.cash), 350, 33, 15, ink, 110);
-    hit(263, 13, 156, 36, opened ? () => page.bill(0) : () => openShopHub(page, 1));
+    hit(263, 13, 156, 36, opened ? () => page.bill(0) : operating && s.cash<0 ? page.cash : () => openShopHub(page, 1));
     if (operating && ops.phase === "open") {
-      panel(263, 54, 156, 32, green);
-      label(f1(s.time), 292, 71, 13, paper, 50);
-      button(320, 56, 28, 28, ops.speed ? "⏸" : "▶", () => {
+      panel(251, 52, 169, 38, green);
+      label(f1(s.time), 275, 71, 13, paper, 44);
+      button(299, 52, 37, 38, ops.speed ? "暂停" : "继续", () => {
         if (ops.speed) {
           ops.lastSpeed = ops.speed;
           ops.speed = 0;
@@ -499,21 +499,19 @@ function openShopScene(page) {
         p.dirty = true;
       }, paper, ink, 12);
       const spd = ops.speed || ops.lastSpeed || 1;
-      button(352, 56, 30, 28, spd + "×", () => {
+      button(340, 52, 36, 38, spd + "×", () => {
         ops.speed = ops.speed >= 3 ? 1 : (ops.speed || 0) + 1;
         ops.lastSpeed = ops.speed;
         p.dirty = true;
       }, spd >= 3 ? "#f08a4b" : spd === 2 ? "#ffcf73" : paper, spd >= 3 ? "white" : ink, 11);
-      button(386, 56, 30, 28, "⏭", () => {
+      button(381, 52, 39, 38, "快进", () => {
         if (s.time >= ops.dayCloseAt) {
           ops.speed = 3;
           p.dirty = true;
           return p.toast("已加速收尾，送完最后几桌就打烊结算", "info");
         }
-        const rec = opsCloseDay(s, lot);
-        liveCtrl?.reset();
-        p.store?.();
-        openDaySummary(page, rec);
+        p.popup("确认快进到打烊？","将按当前菜单、库存和排班模拟剩余营业，含等位、上菜和收桌。遇到突发事件会停下，处理后可再次快进。",
+          ["继续看店",()=>{}],["确认快进",()=>skipTrading(page,liveCtrl)]);
       }, "#ffd89e", brown, 12);
     } else if (operating) {
       button(
@@ -526,7 +524,7 @@ function openShopScene(page) {
           ? () => page.wait(room.until)
           : () => {
               const err = opsStartDay(s, lot);
-              err ? p.toast(err, "warn") : (p.dirty = true, p.toast("第 " + ops.day + " 天正式开门迎客！", "ok"));
+              err ? openingIssue(page,err) : (p.dirty = true, p.toast("第 " + ops.day + " 天正式开门迎客！", "ok"));
             },
         h5(s) ? brown : green,
         paper,
@@ -549,23 +547,13 @@ function openShopScene(page) {
       rememberStorey(p,lot,floor);level=shopLevel(shape,floor);fitScene();
     });
     button(13, 94, 67, 34, opened ? "主菜单" : "街区图", opened ? p.title : () => focusShopDistrict(p));
-    button(
-      88,
-      94,
-      opened ? 90 : operating ? 138 : 122,
-      34,
-      opened
-        ? "开业账单"
-        : operating
-          ? "总览 · " + (ops.phase === "open" ? K(opsNetRev) : opsWarns.length ? opsWarns.length + "提醒" : "顺畅")
-          : "总览 · " + (report.blocked.length ? report.blocked.length + "待办" : "就绪"),
-      opened ? () => page.bill(0) : () => openShopHub(page, 0),
-      (!opened && !operating && report.blocked.length) || (operating && opsWarns.some((w) => w.urgent))
-        ? "#ffebc0"
-        : paper,
-      ink,
-      13,
-    );
+    if (operating) {
+      button(87,94,66,36,"采购",()=>page.stockTab(1),paper,ink,14);
+      button(159,94,67,36,"库存",()=>page.stockTab(2),opsToday?.stockLost?"#ffebc0":paper,ink,14);
+    } else {
+      button(88,94,opened?90:122,36,opened?"开业账单":"总览 · "+(report.blocked.length?report.blocked.length+"待办":"就绪"),
+        opened?()=>page.bill(0):()=>openShopHub(page,0),!opened&&report.blocked.length?"#ffebc0":paper,ink,13);
+    }
     button(232, 94, 56, 34, "设置", p.settings, paper, ink, 13);
     button(294, 94, 64, 34, "转视角", () => {
       view = { ...Y0(), pitch: 0.66, spin: ((view.spin || 0) + 1) % 4 };
@@ -606,24 +594,19 @@ function openShopScene(page) {
           "装修改造中 · " + A1(room.until) + " 完工 · 点此快进 ›",
           () => page.wait(room.until),
         ];
+      } else if (s.cash<0 && ops.phase==="prep") {
+        todo=["现金不足 · "+Math.max(0,3-(ops.deficitDays||0))+" 天宽限 · 借款、转卖或破产 ›",page.cash];
       } else if (ops.faults.length) {
         todo = [
           "设备故障：" + ops.faults[0].name + " 出餐变慢 · 点此维修",
-          () =>
-            p.popup(
-              "维修故障设备 · " + ops.faults[0].name,
-              "不修会导致出餐速度下降 25%。",
-              ["今日抢修（" + K(ops.faults[0].urgentCost) + "）", () => opsRepairFault(p, ops.faults[0], true)],
-              ["明日平价修（" + K(ops.faults[0].normalCost) + "）", () => opsRepairFault(p, ops.faults[0], false)],
-              ["稍后再说", () => {}],
-            ),
+          () => repairOptions(p),
         ];
       } else if (ops.phase === "prep") {
         todo = [
           y1Full(s.time) + " 开店准备就绪 · 点此开门营业 ›",
           () => {
             const err = opsStartDay(s, lot);
-            err ? p.toast(err, "warn") : (p.dirty = true, p.toast("正式开门迎客！", "ok"));
+            err ? openingIssue(page,err) : (p.dirty = true, p.toast("正式开门迎客！", "ok"));
           },
         ];
       } else {
@@ -711,12 +694,7 @@ function openShopScene(page) {
             "装修",
             () => {
               if (ops.faults.length) {
-                return p.popup(
-                  "店内装修与设备维护",
-                  "当前有 " + ops.faults.length + " 台设备故障，出餐变慢。",
-                  ["今日抢修（" + ops.faults[0].name + " · " + K(ops.faults[0].urgentCost) + "）", () => opsRepairFault(p, ops.faults[0], true)],
-                  ["进入店内装修改造", page.design],
-                );
+                return repairOptions(p,page.design);
               }
               page.design();
             },

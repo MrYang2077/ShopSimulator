@@ -156,7 +156,7 @@ var PantryPage = class extends PrepPage {
         underCost = e.channels.some((on, idx) => on && e.prices[idx] < estCost);
       this.viewport(137, this.base - 6, i === 0 ? 520 : i === 1 ? 424 + Math.ceil(l.items.length / 2) * 48 : 685, a, (d) => {
         if (i === 0)
-          (e.service ? this.diningCard(e,d,estCost) : (this.box(15, d + 2, 402, 234),
+          (e.service ? this.diningCard(e,d) : (this.box(15, d + 2, 402, 234),
             this.text("销售渠道", 30, d + 24, 16),
             this.text(
               "估算成本 " + K(estCost) + (underCost ? " · 售价低于成本" : " · 建议 " + K(suggestPrice)),
@@ -350,7 +350,7 @@ var PantryPage = class extends PrepPage {
         }
       });
       let f = (d) => {
-        let u = s7(r, { ...e, live: d }, e.service ? e.prices[0] : undefined);
+        let u = s7(r, { ...e, live: d }, e.service && e.prices[0]!==diningRate(r) ? e.prices[0] : undefined);
         if (u) return s.toast(u, "warn");
         (o(), s.toast(d ? "餐品设置已保存" : "已保存为下架草稿", "ok"));
       };
@@ -362,7 +362,7 @@ var PantryPage = class extends PrepPage {
       );
     });
   }
-  diningCard(dish,y,cost) {
+  diningCard(dish,y) {
     const feast=dish.service==="banquet", unit=feast?"桌":"位";
     this.box(15,y+2,402,234);
     this.text(feast?"整桌套餐价":"全店统一票价",30,y+28,17);
@@ -370,7 +370,8 @@ var PantryPage = class extends PrepPage {
     this.button(28,y+52,376,48,K(dish.prices[0])+" / "+unit+"   ·   "+(feast?"修改桌价":"修改票价"),()=>
       w2(feast?"每桌套餐价":"每位票价",dish.prices[0],"保存后对全店所有新订单生效。",.01,9999,
         price=>{ dish.prices[0]=price; this.p.dirty=true; },"price"));
-    this.text(diningSection(dish.k)+" · 本款每份成本约 "+K(cost),30,y+131,15,X);
+    const quote=packageQuote(T4(this.s).map(d=>d.k===dish.k&&d.slot===dish.slot?{...dish,live:true}:d));
+    this.text((feast?"六人桌":"每位")+" · 估算食材 "+K(quote.cost)+" · 参考价 "+K(quote.reference),30,y+131,14,dish.prices[0]<quote.cost?r1:X,"left",true,372);
     this.text(feast?"本时段上架餐品每人各一份，分批送到桌。":"每位两轮菜品，可另取一份饮料、一份甜品。",30,y+168,14,q);
     this.text(feast?"每桌收一次套餐价，备货按六人桌估算。":"入场按整桌备料，多次取餐不再收费。",30,y+198,14,q);
   }
@@ -427,7 +428,9 @@ var PantryPage = class extends PrepPage {
     const ar = operating ? ensureOps(this.s, this.p.lot).autoRestock : null;
     const saved = ar || v5(this.s).purchase;
     pantryWriteOff(this.s);
-    e = e ?? saved?.portions ?? 15;
+    const suggest=!operating && e==null && saved?.portions==null;
+    if(!operating)this.forecast=openingForecast(this.s,this.p.lot);
+    e = e ?? saved?.portions ?? this.forecast?.portions ?? 15;
     const source = saved?.source ?? (this.v.active?.site ? 4 : 0);
     const i = {
       quantities: ar
@@ -438,6 +441,14 @@ var PantryPage = class extends PrepPage {
       grade: saved?.grade ?? 1,
       credit: false,
     };
+    if (suggest) {
+      while (e>5) {
+        const quote=R4(this.s,i,this.cap);
+        if (!quote.limits.length && quote.total<=this.s.cash) break;
+        e-=5;
+        i.quantities=W8(this.s,this.cap,e);
+      }
+    }
     this.order(i, e);
   }
   order(e, o, i = 0) {
@@ -526,9 +537,9 @@ var PantryPage = class extends PrepPage {
               false,
               376,
             ))
-          : (this.text("开业一键备料 · 每款 " + o + " 份", 28, 158, 17, "white"),
+          : (this.text("开业一键备料 · " + (this.v.service==="banquet"?o+" 桌":"每款 "+o+" 份"), 28, 158, 17, "white"),
             this.text(
-              "按当前菜单自动算好，已扣库存与在途。开业后自动切换智能托管。",
+              "按客流估计首日约 "+(this.forecast?.total||o)+(this.v.service?" 人，按套餐备料":" 份，已扣库存与在途。"),
               28,
               189,
               12,
@@ -866,7 +877,7 @@ var PantryPage = class extends PrepPage {
   confirm(e) {
     let { s: o, p: i } = this,
       s = R4(o, e, this.cap),
-      r = s5(o, s.minutes).total,
+      r = o.ops?.phase==="open" ? 0 : s5(o, s.minutes).total,
       l = [
         "食材有保质期，建议临近开业再采购。",
         s.rows.length
@@ -880,7 +891,7 @@ var PantryPage = class extends PrepPage {
           `
 运费 ` +
           K(s.freight),
-        "下单用时 " + l3(s.minutes) + " \xB7 " + A1(s.arrival) + " 到货",
+        (o.ops?.phase==="open" ? "营业中后台备货" : "下单用时 " + l3(s.minutes)) + " \xB7 " + A1(s.arrival) + " 到货",
         s.limits.length ? "到货后 " + s.limits.join("、") + "。超出部分暂不可用，可回装修加货架/冷柜扩容。" : "",
         s.liable ? "总部要求指定采购，本单会被记为违规。" : "",
         s.stale ? "这批货部分距过期仅剩一天。" : "",
@@ -900,7 +911,7 @@ var PantryPage = class extends PrepPage {
             if (c) return i.toast(c, "warn");
             (this.stock(),
               i.toast(
-                s.travel ? "下单成功 \xB7 " + A1(s.arrival) + " 送达" : "已入库，记在筹备手账",
+                s.arrival>o.time ? "下单成功 \xB7 " + A1(s.arrival) + " 送达" : "已入库，记在筹备手账",
                 "ok",
               ));
           },
@@ -983,7 +994,7 @@ var PantryPage = class extends PrepPage {
                     i.time > b.due ? r1 : q,
                   ),
                   this.button(296, v + 14, 108, 42, "结清", () =>
-                    s.popup("结清货款", "支付 " + K(b.debt) + "，用时 5 分钟。", [
+                    s.popup("结清货款", "支付 " + K(b.debt) + (i.ops?.phase==="open" ? "，营业中即时结清。" : "，用时 5 分钟。"), [
                       "确认结清",
                       () => {
                         let w = ue(i, y);

@@ -152,7 +152,8 @@ function markTableUsed(live, a) {
 // 共享桌最后一组离席才收整桌。服务员优先，兼岗前厅和当班店长也可以收桌。
 function dispatchCleaning(live,s) {
   if (!live.dirtyTables.length) return;
-  const available=live.crew.filter(c=>c.on && !c.trip && !c.job && (frontDuties(s,c.worker)&2));
+  const staff=live.crew.filter(c=>c.on && !c.trip);
+  const available=staff.filter(c=>!c.job);
   if (!available.length) return;
   for (const key of live.dirtyTables) {
     if (live.actors.some(a=>a.chair && opsTableKey(a.chair)===key &&
@@ -162,7 +163,8 @@ function dispatchCleaning(live,s) {
     const grid=live.flow.staffGrid;
     let best=null;
     for (const c of available) for (const station of seats) {
-      const score=(c.worker.role===3?0:20)+opsDist(c.pt,station.stand);
+      const service=frontDuties(s,c.worker)&2;
+      const score=(service ? (c.worker.role===3 ? 0 : 50) : 100)+opsDist(c.pt,station.stand);
       if (best && best.score<=score) continue;
       if (live.crew.some(w=>w.job && opsDist(w.job.station.stand,station.stand)<.52)) continue;
       if (!walkClearRegion(grid,c.pt,station.stand)) continue;

@@ -88,9 +88,9 @@ function shopLesson(p,report,normalAction){
   }
   if(r.menu.needsStock&&reason===r.menu.blocked[0]){
     const waiting=r.menu.awaitingStock;
-    return step(10,"开业前再备料",waiting?"预计 "+A1(r.menu.next)+" 到货":"先备少量，注意保质期和到货时间",waiting?"等到货":"去采购",
+    return step(10,"开业前再备料",waiting?"预计 "+A1(r.menu.next)+" 到货":"按首日需求备料，留意保质期",waiting?"等到货":"去采购",
       waiting?()=>page.wait(r.menu.next):()=>page.stockTab(1),
-      "按已上架菜单备料，第一次可先选每款 10 份。核对供应商和到货时间，再点「一键备齐」。\n在途原料还不能做菜，等送达后再开业。");
+      "按已上架菜单备料，先看采购页的首日需求估算，再按仓容和预算调整。核对供应商和到货时间，再点「一键备齐」。\n在途原料还不能做菜，等送达后再开业。");
   }
   if(reason)return step(11,"处理开业条件",reason,"去处理",()=>page.resolve(reason),"按开业检查逐项处理。开业活动可以选做，留足开业技术费和周转金。");
   return step(11,"准备剪彩","核对开业技术费，开业活动可选","开业检查",page.inspect,

@@ -1167,7 +1167,7 @@ var X6 = ["dry", "cold", "frozen"],
     [10, 14],
     [14, 17],
     [17, 21],
-    [21, 24],
+    [21, 26],
   ],
   F8 = ["小份", "常规", "大份"],
   n7 = ["菜市场", "批发城", "本地农户", "生鲜配送", "总部直供"],
@@ -1420,6 +1420,8 @@ function T4(t) {
 }
 function s7(t, n, ticketPrice) {
   const v=_1(t);
+  if (n.live && t.ops?.phase==="open" && !c6(t,{kinds:[n.k]}))
+    return "请打烊后到团队增补经营许可";
   n=serviceDish(n,v.service);
   if (n.service) n.prices=Array(3).fill(ticketPrice ?? diningRate(t));
   return !_1(t).dishes.includes(n.k) || !Number.isInteger(n.slot) || !C4[n.k]?.[n.slot]
@@ -1440,6 +1442,8 @@ function s7(t, n, ticketPrice) {
                 prices: [...n.prices],
               }),
               n.service && (v.diningRate=n.prices[0]),
+              n.service && ticketPrice!=null && (v.manualRate=true),
+              n.service && v.manualRate===false && (v.diningRate=packageQuote(T4(t)).reference || v.diningRate),
               "");
 }
 function re(t) {
@@ -1448,12 +1452,16 @@ function re(t) {
     s7(t, { ...e, live: !0, soldOut: !1 });
   }
 }
+function inMealPeriod(d,hour) {
+  const [start,end]=ao[d.period] || ao[0];
+  return (hour>=start && hour<end) || hour+24<end;
+}
 function W0(t, n) {
   if (!t.local || !n.period) return !0;
   let e = t.local,
     o = e2(t.seed, e.networkId, e.area, t.mapId),
     [i, s] = ao[n.period];
-  return o.open < s * 60 && o.close > i * 60;
+  return (o.open < s * 60 && o.close > i * 60) || (s>24 && o.open < (s-24)*60);
 }
 // 只报损已到货的散装库存，预付份数、在途和应付账款保留原规则。
 // 预测与执行共用筛选条件。处理只记成本，货款已在采购时入账。
@@ -1764,12 +1772,13 @@ function fe(t, n, e, o) {
   let i = R4(t, n, e),
     s = v5(t);
   if (i.issue) return i.issue;
-  if (!y2(t, i.minutes, n.credit ? 0 : i.total)) return "余额不足，本次没有进货";
+  if (!y2(t, t.ops?.phase==="open" ? 0 : i.minutes, n.credit ? 0 : i.total)) return "余额不足，本次没有进货";
   let r = s.orders.length;
   s.orders.push({
     at: t.time,
     source: i.supplier,
     supplierId: n.source,
+    goods: i.goods,
     grade: i.stale ? 0 : n.grade,
     total: i.total,
     arrival: i.arrival,
@@ -1816,7 +1825,7 @@ function fe(t, n, e, o) {
 function ue(t, n) {
   let e = v5(t).orders[n];
   return e?.debt
-    ? y2(t, 5, e.debt)
+    ? y2(t, t.ops?.phase==="open" ? 0 : 5, e.debt)
       ? (q1(t, "货款/" + n, e.source + " \xB7 结清货款", "结清第 " + (n + 1) + " 单", e.debt),
         (e.debt = 0),
         "")
@@ -1835,13 +1844,14 @@ function r7(t) {
     o = e?.brand,
     i = t.contractRecord,
     s = t.relief,
-    r = i.at + i.years * 360 * s0,
+    r = leaseEnd(t),
     l = e ? e.at + e.brand.term * 365 * s0 : 0,
     a = i.at + i.months * U8,
     c = i.at + (Math.floor((t.time - i.at) / s0) + 1) * s0,
     h = Math.max(c, a + s0),
-    f = h <= r ? h : 0,
-    d = i.management && c <= r ? c : f,
+    operating=!!t.ops?.active,
+    f = operating ? (t.ops.billing.nextRentAt<r?t.ops.billing.nextRentAt:0) : h<=r?h:0,
+    d = !operating && i.management && c <= r ? c : f,
     u = s ? s.principal - s.repaid : 0,
     p = s && u ? Math.min(36, Math.floor((t.time - s.at) / U8) + 1) : 0,
     g =
@@ -1858,16 +1868,16 @@ function r7(t) {
     v = i.deposit + (o?.deposit ?? 0),
     w = e ? o0(t, e) : 0,
     k = e2(t.seed, i.unit, t.local?.area ?? 42, t.mapId),
-    M = d ? s5(t, d - t.time).lease : 0,
+    M = d ? (operating?opsRentDueAmount(t):s5(t, d - t.time).lease) : 0,
     P = [
       i.title + " \xB7 已付 " + K(y),
       "含押金 " + K(i.deposit) + (i.held ? "，定金 " + K(i.held) + " 已抵。" : "。"),
       "月租 " + K(i.rate) + "，年涨 " + i.rise + "%，物业 " + K(i.management) + "/月。",
       "租约到 " + q0(r),
       d ? "下次扣款 " + q0(d) + " \xB7 " + K(M) : "租期内无后续扣款",
-      f && a > t.time ? "已预付 " + i.months + " 个月，" + q0(f) + " 起按日计租。" : "",
+      !operating && f && a > t.time ? "已预付 " + i.months + " 个月，" + q0(f) + " 起按日计租。" : "",
       "营业 " + y0(k) + " \xB7 " + v0(k) + " \xB7 " + (k.fire ? "可用明火" : "禁用明火"),
-      "提前退租不退押金、转让费和承接存货，按使用天数结算租金及物业。",
+      operating?"到期暂停开门，可续租一年或挂牌转让。":"提前退租不退押金、转让费和承接存货，按使用天数结算租金及物业。",
     ],
     T =
       e && !e.site && o
@@ -1912,7 +1922,7 @@ function r7(t) {
         (V) =>
           V.source + " \xB7 " + q0(V.at) + " " + K(V.amount) + (V.at <= t.time ? " 已到期" : ""),
       ),
-      "预售待核销 " + K(p5(t)) + "，不计入借款。",
+      "预售待核销 " + K(operating?50*t.ops.presaleRemaining:p5(t)) + "，不计入借款。",
     ],
     z = s5(t, s0),
     Z = [
@@ -2238,7 +2248,8 @@ function l7(t, n, e, includeGrid = false) {
     let a1 = l2(Q.id)[4] ?? 0;
     if (!a1) continue;
     let [h1, m1] = A2(Q),
-      seatTables = Q.id === "tallSeat" || Q.id === "stool" ? [...T, ...barTables] : T,
+      seatTables = Q.id.startsWith("set") ? [] :
+        Q.id === "tallSeat" || Q.id === "stool" ? [...T, ...barTables] : T,
       M1 = seatTables.filter((u1) => {
         let [F, I] = A2(u1);
         return (
@@ -2285,10 +2296,14 @@ function l7(t, n, e, includeGrid = false) {
             : !j || Y5(n, ...A) !== 0
               ? "顾客无法靠近这个座位"
               : "";
-      (k.push({ index: $, at: A, stand: j, reason: N, seat: !0,
-        table: Q.id.startsWith("set") ? o1 : M1.map(p => [p.x, p.y]).sort((a, b) => J(a, A) - J(b, A))[0] }),
-        _++,
-        N || (V++, M1.forEach((W) => E.add(W))));
+      const nearest=M1.slice().sort((a,b)=>J([a.x,a.y],A)-J([b.x,b.y],A))[0];
+      k.push({ index:$, at:A, stand:j, reason:N, seat:true,
+        table:Q.id.startsWith("set") ? o1 : nearest && [nearest.x,nearest.y] });
+      _++;
+      if(!N) {
+        V++;
+        if(nearest) E.add(nearest);
+      }
     }
   }
   c.forEach(($, Q) => {
@@ -2377,7 +2392,7 @@ function K8(t, n) {
       (!i.site || i.site.unit !== e.unit) && p.push("请先完成加盟审铺与交付"),
       c.listed && !c.kinds.includes(i.brand.k) && p.push("请上架加盟品牌的主营产品")),
     t.contractRecord &&
-      t.time >= t.contractRecord.at + t.contractRecord.years * 360 * 1440 &&
+      t.time >= leaseEnd(t) &&
       p.push("该铺租约已到期"),
     l
       ? (JSON.stringify(e.built) !== JSON.stringify(e.draft) &&

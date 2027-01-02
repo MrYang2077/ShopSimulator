@@ -98,7 +98,8 @@ function openShopHub(page, tab = 0, back = page.open) {
       team = s2(s),
       layout = room.built || room.draft,
       hasDraftDiff = !!(room.built && JSON.stringify(room.built) !== JSON.stringify(room.draft));
-    screen.top("门店总览", back);
+    if (!isOperating(s)) screen.top("门店总览", back);
+    else opsHubHeader(screen,page,0,back);
     screen.tabs(15, 82, 402, 43, ["总进度", "资金账本", "店铺加盟", "在店人手"], tab, (t) =>
       openShopHub(page, t, back),
     );
@@ -107,13 +108,11 @@ function openShopHub(page, tab = 0, back = page.open) {
         const ops = s.ops,
           warns = opsUpcomingWarnings(s),
           t = ops.today || opsFreshToday(ops.day),
-          netRev = Math.round(t.dineRev + t.takeoutRev + t.deliveryNet),
-          invest = Math.max(1, ops.initialInvest || 1),
-          pct = Math.max(0, Math.min(100, Math.round((ops.cumAccruedProfit / invest) * 100)));
+          listed=T4(s).filter(d=>d.live);
         screen.box(15, 136, 402, 108, 14, U1);
         screen.text(y1Full(s.time) + " · 评分 " + ops.rating.toFixed(2) + " ★", 28, 158, 15, "white", "left", true, 290);
-        screen.text("回本 " + pct + "%", 402, 158, 14, "#a8f0cf", "right");
-        screen.text("今日净营收 " + K(netRev) + " · 累计净利 " + K(ops.cumAccruedProfit), 28, 188, 13, "#ffe4b5");
+        screen.text(ops.phase==="open"?"正在营业":"开门准备",402,158,14,"#a8f0cf","right");
+        screen.text("上架 "+listed.length+" 款 · 售罄 "+listed.filter(d=>d.soldOut).length+" 款 · 待收 "+(t.dirtyTables?.length||0)+" 桌 · 等位 "+(t.queueNow||0)+" 组",28,185,13,"#ffe4b5","left",false,374);
         [
           ["营运", () => openOpsHub(page, 0, back)],
           ["口碑", () => openOpsHub(page, 1, back)],
@@ -121,7 +120,7 @@ function openShopHub(page, tab = 0, back = page.open) {
           ["达人", () => openOpsHub(page, 3, back)],
           ["转让", () => openStoreManageHub(page, 2, back)],
         ].forEach(([name, go], idx) => {
-          screen.button(25 + idx * 77, 204, 72, 30, name, go, "#fff2d1", X, 12);
+          screen.button(25 + idx * 77, 202, 72, 36, name, go, "#fff2d1", X, 12);
         });
         screen.viewport(254, screen.base - 10, 320 + warns.length * 46, offset, (y) => {
           if (warns.length) {
@@ -151,8 +150,8 @@ function openShopHub(page, tab = 0, back = page.open) {
             s.team?.autoPlan === false ? "手动微调" : "智能自动排班",
             s.team?.autoPlan === false ? q : D,
           );
-          screen.pair(y + 112, "下次交租物业", Math.max(0, Math.ceil((ops.billing.nextRentAt - s.time) / 1440)) + " 天后 · " + K(opsRentDueAmount(s)));
-          screen.pair(y + 142, "下次员工发薪", Math.max(0, Math.ceil((ops.billing.nextPaydayAt - s.time) / 1440)) + " 天后 · " + K(Math.round(ops.billing.accruedPayroll)));
+          screen.pair(y + 112, "经营许可", report.staff.permit);
+          screen.pair(y + 142, "可用座位", report.site.seats+" 位");
           screen.pair(y + 170, "熟客 / 挂牌", ops.regulars + " 人 · " + (ops.listing ? "已挂牌 " + K(ops.listing.ask) : "正常经营"), ops.listing ? D : q);
         });
         screen.footer(
@@ -169,7 +168,7 @@ function openShopHub(page, tab = 0, back = page.open) {
               ? () => openOpsHub(page, 0, back)
               : () => {
                   const err = opsStartDay(s, lot);
-                  err ? p.toast(err, "warn") : (back(), p.toast("第 " + ops.day + " 天正式开门迎客！", "ok"));
+                  err ? openingIssue(page,err) : (back(), p.toast("第 " + ops.day + " 天正式开门迎客！", "ok"));
                 },
           ops.phase === "open" && !h5(s) ? D : N2,
         );
@@ -243,7 +242,8 @@ function openShopHub(page, tab = 0, back = page.open) {
           ...(!relief && s.difficulty < 2
             ? [["申请免息周转金", "10 万免息，分 36 期（每期 30 天）还款", () => page.cash()]]
             : []),
-          ["退租结算", "提前退租不退押金，仅退未住满的预付余租", p.due.release],
+          isOperating(s) ? ["挂牌转让","查看估值和买家报价",()=>openStoreManageHub(page,2,back)]
+            : ["退租结算", "提前退租不退押金，仅退未住满的预付余租", p.due.release],
           ["申请破产", "资金耗尽无法继续时结束本局并查看总结", () => page.cash()],
         ];
       screen.box(15, 136, 402, 108, 14, U1);

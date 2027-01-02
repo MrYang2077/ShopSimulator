@@ -270,7 +270,6 @@ var v6 = (t) => S2(t.seed, t.mapId),
           x = b === this.person;
         (this.box(y, h + (x ? 0 : 4), 76, 98, 15, x ? l1 : "white", x ? D : "#be976f"),
           K2(o, y + 38, this.y + h + 36 + (x ? 0 : 4), 54, b === 0 || b === 3, b === 1 || b === 3),
-          b === 4 && this.icon("star", y + 56, h + 23, 19, r1),
           this.text(Dn[b], y + 38, h + 80 + (x ? 0 : 4), 14, x ? D : X, "center"),
           this.hit(y, h, 76, 103, () => (this.person = b)));
       });

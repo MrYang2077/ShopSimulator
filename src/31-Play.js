@@ -874,7 +874,7 @@ var H4 = "#e66415",
       let s = Math.max(146, ...o.map((c) => e.measureText(c).width + 66)),
         r = (432 - s) / 2,
         l = 22 * o.length + 22,
-        a = this.lastTap[1] < 167 ? this.H - l - 104 : 86;
+        a = this.overlay?.shopScene || this.planZoom ? Math.max(180,(this.H-l)*.35) : this.lastTap[1] < 167 ? this.H - l - 104 : 86;
       (this.box(r, a + 3, s, l, 15, "#341d1950"),
         this.box(
           r,
@@ -933,7 +933,7 @@ var H4 = "#e66415",
     store() {
       if (!(this.opening.active || this.pending)) {
         if (!this.s.done) {
-          let n = Kt(this.s);
+          let n = this.s.ops?.active ? "" : Kt(this.s);
           (n && this.toast(n, "warn"), this.s.sign || this.refresh());
         }
         registerFirstShop(this);
@@ -980,13 +980,13 @@ var H4 = "#e66415",
       let n = this.s,
         e = (o) => {
           if (!o || (o < 0 && !n.debt)) return this.toast("目前没有待还借款", "info");
-          if (n.debt + o > 6e4)
+          if (o>0 && n.debt + o > 6e4)
             return this.toast(
               n.debt >= 6e4 ? "已达到 6 万元借款上限" : "超出额度，还能借 " + j1(6e4 - n.debt),
               "warn",
             );
           if (n.debt + o < 0) return this.toast("还款多于欠款，还需归还 " + j1(n.debt), "warn");
-          if (n.cash + o < 0) return this.toast("余额不足，还差 " + j1(-o - n.cash), "warn");
+          if (o<0 && n.cash + o < 0) return this.toast("余额不足，还差 " + j1(-o - n.cash), "warn");
           ((n.cash += o),
             (n.debt += o),
             D2(n, "借款", (o > 0 ? "借入" : "归还") + j1(Math.abs(o))),

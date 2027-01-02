@@ -2823,16 +2823,19 @@ function o9(t, n, e, o) {
                 : " \xB7 停运"),
         H = W.length * 12 + 12,
         Y = Math.min(428 - H / 2, Math.max(H / 2 + 4, I)),
-        U = o1(F).label;
-      (t.box(Y - H / 2, U - 10, H, 20, 6, "#fffaf0fa", N),
-        t.text(W, Y, U, 12, N),
-        t.hits.push([Y - H / 2, U - 11, H, 22, () => t.metro(F.id)]),
-        t.hits.push([I - 14, A - 13, 28, 26, () => t.metro(F.id)]));
+        preferred = o1(F).label,
+        U = [preferred,2*A-preferred,preferred-25,preferred+25,A-54,A+54].find(row=>Q(Y,row,H,22));
+      if (U!==undefined) {
+        t.box(Y-H/2,U-10,H,20,6,"#fffaf0fa",N);
+        t.text(W,Y,U,12,N);
+        t.hits.push([Y-H/2,U-11,H,22,()=>t.metro(F.id)]);
+      }
+      t.hits.push([I-14,A-13,28,26,()=>t.metro(F.id)]);
     }
   };
   for (let F of e1) {
     let [I, A] = u([F.x, F.y]);
-    if (($.push([I, A, 32, 28], [I, o1(F).label, 110, 22]), s >= 1.15))
+    if (($.push([I, A, 32, 28]), s >= 1.15))
       for (let j of o1(F).pins) $.push([...j, 32, 32]);
   }
   let h1 = s < 2.9,

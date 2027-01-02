@@ -13,10 +13,17 @@
 ## 大店、房间与候位
 
 - 47 选模式，54 处理选品、套餐和取餐路线。自助沿用 service=buffet，buffetType 为 grill、pot 或 mixed，旧档缺省 grill。两种大店统一从 venture.diningRate 取价，旧档回退到主营首款。18 的 H0 按每份计，固定备货用 diningStockFactor。43 收银前校验整桌用料，旧待结单没有 rounds 或 courses 时按原倍率换算。45 的续取、分批上菜只改变动作。已结单人物和动画进度不入档。
-- 42 的 roomCatalog 收录四种带门桌椅的整间包厢，旧 setPrivate 仍是六席。18 的 T8 按实际边缘吸附，l7 以任一可达门口作为全桌站位。20 的红叉取消试摆，重做确认后把全店空草图写入撤销历史，保留 built 和 original。
+- 42 的 roomCatalog 收录四种带门桌椅的整间包厢，旧 setPrivate 仍是六席。18 的 T8 按实际边缘吸附，l7 以任一可达门口作为全桌站位。20 的底栏可取消试摆，「清空」确认后把全店空草图写入撤销历史，可撤销和恢复，保留 built 和 original。
 - 55 处理门口代表、号码与营业中心开关。ops.numbering 缺省开启，待结单记录 waitingOutside、queueNo 和 patience，日序号在 today.nextQueueNo。45 按到店顺序尝试匹配同桌空位，未结单不提前扣料。31 的设置入口复用本机三档与 53 的音量设置。
 
 - 营业气泡统一由 45 的 opsNotices、placeOpsNotices 筛选和排版。37 提供人物头部坐标，38 提供场景范围和点击人员的工作状态，55 的 frontQueueSign 汇总门口候位。43 的 opsReceipt 只显示实收与核销，堂食短评复用本单评价结果。45 的 noticeTime 按未暂停的显示时间推进，临时提示不入档，不能依靠气泡触发结算。
+
+## 营业规则与存档兼容
+
+- 58-OperatingRules.js 集中处理套餐估价、首日预测、合同、快进及批量回复。43 的开门检查按实际开门时刻校验证照、租约、品牌有效性与资金。租期按 360 天计算，续约间隔写入 renewalGap，保留原签约时间和许可标识。连续三次负余额日结暂停开门，deficitDays 缺省为零。
+- 日结执行 Kt 巡查，按订单时间、supplierId 和 goods 核对每期总部进货额，旧单按总额减运费。预约维修在次日整备前清除，旧档读取时也清理到期记录。营业期进货与结清货款不挪动时钟。
+- 新套餐 manualRate 为 false 时自动跟随参考价，手调或旧档缺字段时维持原价。待结单保留套餐报价快照，旧票回退到当前菜单。一张预售券封顶 50 元。店铺转让时归档加盟铺址，清除大店方案。
+- 45 的路径缓存按网格保存在 WeakMap，换布局、读档后生成新网格。收桌优先派服务人员，无专岗时由空闲当班员工接手。已结算的单换班时继续履约，售罄退场时同行者起身后再释放座位。
 
 ## 现场走位与翻台
 
@@ -146,8 +153,8 @@ Get-Content -Encoding utf8 -Path src/20-*.js | Select-Object -First 60
 - **草图与付款**　18 中 `h3` 取房间。保留接手原貌 `original`、草图 `draft` 和施工布局 `built` 的区别。已有完工方案时，未施工的调整不应替换实际店景。每格 0.5 米，支持半格吸附、关闭吸附和隔断微调。`L5` 校验边界、门口和重叠，`l7` 检查通行与站位，`Z6` 报价，`oe` 扣款开工。随铺移交和已购物件复用时避免重复收费。
 - **员工显示**　`shopRoster` 按游戏时间、星期、班段、到岗和离职时间筛选人员。店长常驻不代表全天顶岗。员工每周排班存于 `rota`。`hourly` 为真时每天 24 个小时位，旧档未编辑的四段班次由 `dailyHours` 兼容读取。`team.window` 记录自动排班范围，`team.hours` 仍保留租约与餐段边界。工资查 08 的 `t3`、`Y7` 和 `D9`。站位由 `shopStands` 分配。后厨人员可使用设备的 `stations[].stand`，顾客可走的 `walkable` 不覆盖全部后厨。
 - **时间表**　`preparationRows` 动态取施工、许可、总部验收、员工到岗、送货及开业阻塞项。区分未开工的假设工期、已付费的预定完工时间和须通行达标才会核发的许可。
-- **排队耐心**　43 的 opsWaitBand 定义品类和热门档，opsPatience 按单固定个性和阈值，订单 patience 随 pendingTickets 保存。45 的 waitOutside 和 runService 用动画毫秒换算游戏分钟，turnAway 撤单并沿原路退场。快进通过 opsFastTicket 模拟可服务时刻，延续已排队时间。queueLost 已含 balkLost、abandonLost 两项，不要重复相加。天气取 H2 的 light 和 heavy。08 的 canPlanOpening 控制剪彩前可见的证照和开业活动，剪彩后团队页只保留招聘、排班，不要清空在效促销和预售券。
-- **实时收尾**　45 的 OpsLive 到点后停止派发新单，按 37 的末班人员继续服务。today.closingMs 随存档保留，60 秒动画时间到期取消未成交单。43 的 opsCloseDay 只在主动提前快进时批量结算，日结 skippedOrders 单列。openingCash 用于计入补货后的真实现金变动，旧档无此字段时用原差额扣除补货。达人核查的 checkUntil 按游戏时间判断，实时核查不可调用即时结算的 opsStep。
+- **排队耐心**　43 的 opsWaitBand 定义品类和热门档，opsPatience 按单固定个性和阈值，订单 patience 随 pendingTickets 保存。45 的 waitOutside 和 runService 用动画毫秒换算游戏分钟，turnAway 撤单并沿原路退场。玩家快进复用当前 OpsLive 和队列。opsFastTicket 仅供统计模拟。queueLost 已含 balkLost、abandonLost 两项，不要重复相加。天气取 H2 的 light 和 heavy。08 的 canPlanOpening 控制剪彩前可见的证照和开业活动，剪彩后团队页只保留招聘、排班，不要清空在效促销和预售券。
+- **实时收尾**　45 的 OpsLive 到点后停止派发新单，按 37 的末班人员继续服务。today.closingMs 随存档保留，60 秒动画时间到期取消未成交单。58 的 skipTrading 分帧驱动 45 的 OpsLive，遇到突发事件先停下。43 的 opsCloseDay 只结算一次，日结 skippedOrders 累计各次快进的成交。openingCash 用于计入补货后的真实现金变动，旧档无此字段时用原差额扣除补货。达人核查的 checkUntil 按游戏时间判断，实时核查不可调用即时结算的 opsStep。
 - **托管边界**　43 的 restockNeeds 先合并单项目标再过滤零缺口，opsFitRestock 按温区和供应商整包分配。39 的 autoWeek 只保存固定班表，排班卡片和 37 的 shopRoster 共用 33 的 shopShiftAt 按跨日班次对应的实际时刻检查到岗，仅在托管补缺时临时顶班。
 - **开业边界**　`K8` 汇总实际施工、设备、技能、库存、证照等条件，`pe` 确认剪彩并写入 `openingRecord` 和 `done`。剪彩旧档由 `enterOperations` 保留开业记录并进入整备。已有 `s.ops` 的营业存档直接续玩，避免重置当日订单或重复扣费。
 - **用户偏好**　温馨漫画风，底栏保留选品、菜单、装修、招聘、开业。采购、库存归菜单，选品展示技术费，排班归招聘。优先同页标签切换、局部弹窗和轻提示，耗时操作给加载反馈。若用户要求按表格开发，完成并验证后在原表标记。
@@ -169,7 +176,7 @@ Get-Content -Encoding utf8 -Path src/20-*.js | Select-Object -First 60
 
 1. `shop-scene.cjs` 覆盖八图 369 铺四向坐标、员工站位与换班、剪彩读档。`shop-update.cjs` 覆盖转让交接、54 个品类开业费用、兼岗与工资。
 2. 改签约时分别检查空铺和转让铺。付款后应直接进店，重读存档后布局一致。测试用独立浏览器配置，勿覆盖玩家进度。
-3. 改装修时旋转镜头后拖桌子，重叠标红且不能确认，移到空位可放下，再试撤销、重做、隔断和门口通行。
+3. 改装修时旋转镜头后拖桌子，重叠标红且不能确认，移到空位可放下，再试清空、撤销、恢复、隔断和门口通行。
 4. 改排班时打开 shop.html，初始 12:45 有店长和两名员工，推进 6 小时后应只剩店长。改主界面时兼看短屏和长屏，检查按钮遮挡。可对照项目根目录「docs/screenshots」下的 `shop-editor.png`。
 5. 改经济系统时记录操作前后的时间、现金、手账、库存和应付款。分别检查确认、取消、余额不足、重复点击和重新读档，确认同一笔交易只结算一次。
 6. 改开业时走一遍「检查缺项 → 处理缺项 → 正式开业 → 确认剪彩 → 查看账单 → 读档」。剪彩后回到同一间店，原员工与施工布局保留，再次载入不能重复结算。

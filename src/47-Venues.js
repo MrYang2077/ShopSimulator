@@ -288,6 +288,7 @@ function clearDining(v,s){
   }
   delete v.service;
   delete v.diningRate;
+  delete v.manualRate;
   delete v.buffetType;
 }
 function diningSeats(mode,layout,flow){
@@ -373,9 +374,11 @@ function chooseDining(s,lot,mode,type="grill"){
   if(k===undefined)return "请先选择自助类型";
   if(mode&&!p2(lot).allowed(k))return "该租约不允许此类热食";
   const previous=v.service, oldType=buffetType(s), currentRate=previous==="buffet"?diningRate(s):0, extras=previous==="buffet" ? v.dishes.slice(1).filter(id=>id!==k) : [];
+  const manual=v.manualRate;
   clearDining(v,s);
   if(!mode)return "";
   v.service=mode;
+  v.manualRate=!!(currentRate && manual!==false);
   v.dishes=mode==="buffet"?[k,...extras]:[k];
   if(mode==="buffet")v.buffetType=type;
   v.diningRate=mode==="buffet" && currentRate || diningPrice({k,slot:0,service:mode});

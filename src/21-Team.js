@@ -16,7 +16,7 @@ var j4 = (t, n) => K(n) + (t.part ? "/时" : "/月"),
         l = s2(s),
         a = r.lot,
         c = e2(a.seed, a.shop.networkId, a.area, a.mapId);
-      const tabs = canPlanOpening(s) ? ["招聘", "排班", "证照", "开业活动"] : ["招聘", "排班"];
+      const tabs = canPlanOpening(s) ? ["招聘", "排班", "证照", "开业活动"] : ["招聘", "排班", "证照"];
       if (i >= tabs.length) i = 0;
       if (i === 1 && learningShop(r)) s.firstRosterSeen = true;
       l.hours = a6(c.open, c.close);
@@ -46,6 +46,7 @@ var j4 = (t, n) => K(n) + (t.part ? "/时" : "/月"),
     wait(e) {
       let { p: o, s: i } = this,
         s = e - i.time;
+      if (i.ops?.phase==="open") return o.toast("营业中请回店等待","info");
       s <= 0 || (o.pay(s, 0) && o.toast("已到 " + A1(i.time), "ok"));
     }
     recruit(e, o, i, s) {
@@ -469,7 +470,6 @@ var j4 = (t, n) => K(n) + (t.part ? "/时" : "/月"),
       drawHourly(this, e, o, i, s, r);
     }
     permits(e, o, i, s) {
-      if (!canPlanOpening(this.s)) return;
       let { s: r, p: l } = this,
         a = s2(r),
         c = this.v.active,
@@ -480,6 +480,7 @@ var j4 = (t, n) => K(n) + (t.part ? "/时" : "/月"),
         p = () => {
           if (!r.sign || !this.kinds(e).length) return l.toast("请先签约并确定经营品类", "warn");
           if (d) return l.toast("经营许可已核发", "ok");
+          if (r.ops?.phase==="open") return l.toast("请打烊后办理增补","warn");
           if (u) return this.wait(a.permit.readyAt);
           if (f) return l.toast("完工并留出操作空间后自动核发");
           let y = a.permit ? 100 : 300;
@@ -515,6 +516,7 @@ var j4 = (t, n) => K(n) + (t.part ? "/时" : "/月"),
         m = g === "总部开业验收中",
         b = () => {
           if (c) {
+            if (r.ops?.phase==="open") return l.toast("请打烊后办理验收");
             if (!k2(r, c)) return l.toast("总部无法联系或授权已失效", "warn");
             if (m) return this.wait(a.approval.readyAt);
             if (g !== "待提交总部开业验收") return l.toast(g || "已通过总部验收");
@@ -609,7 +611,7 @@ var j4 = (t, n) => K(n) + (t.part ? "/时" : "/月"),
                 q,
               ));
       }),
-        this.footer("回到店内", i, "选开业活动", s));
+        canPlanOpening(r) ? this.footer("回到店内", i, "选开业活动", s) : this.footer("回到店内",i,"查看菜单",()=>l.workshop.stockTab(0)));
     }
     campaigns(e, o, i) {
       if (!canPlanOpening(this.s)) return;
