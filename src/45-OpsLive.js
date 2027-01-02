@@ -124,10 +124,13 @@ var OpsLive = class {
     this.peds = [];
     this.floats = [];
     this.uid = 1;
+    this.dirtyTables = [];
   }
   reset() {
     this.crew = [];
     this.crewKey = null;
+    this.dirtyTables = [];
+    this.clockingOut = false;
     this.state = null;
     this.clock = 0;
     this.noticeTime = 0;
@@ -136,6 +139,7 @@ var OpsLive = class {
     this.nextPed = 0;
     this.routeKey = null;
     this.flow = null;
+    this.checkedTables=null;
     this.actors = [];
     this.visitQueue = [];
     this.deliveryQueue = [];
@@ -236,7 +240,7 @@ var OpsLive = class {
       return best;
     };
     const grid = flow.customerGrid;
-    // 顾客离席走出后立即释放座位（含同桌同行成员的座位），不必等到完全走出画面才让下一桌进店。
+    // 离店的人不占候位名额，吃过的桌子由前厅收拾完再分配。
     const occupied = new Set();
     for (const a of this.actors) {
       if (a.exiting) continue;
@@ -244,9 +248,9 @@ var OpsLive = class {
       if (a.party) for (const c of a.party) occupied.add(c);
     }
     const mode = this.p?.s?.venture?.service;
-    const seats = diningSeats(mode, layout, flow).filter(st => !occupied.has(st));
-    const tableKey = (st) =>
-      st.table ? Math.round(st.table[0] * 10) + "," + Math.round(st.table[1] * 10) : "p:" + st.index;
+    const tableKey = opsTableKey;
+    const seats = diningSeats(mode, layout, flow).filter(st => !occupied.has(st) && !this.dirtyTables.includes(tableKey(st)));
+    const privateTables = new Set(this.actors.filter(a=>a.chair && !a.exiting && a.noShare).map(a=>tableKey(a.chair)));
     const tableLoad = new Map();
     for (const st of occupied) {
       const tk = tableKey(st);
@@ -265,14 +269,15 @@ var OpsLive = class {
         ? opsDiningProfile(ev.recipeKind ?? ev.ticket?.dishK ?? 0, mode)
         : { noShare: mode === "banquet" || mode === "buffet" };
       ev.waitForSeat = dine && !seats.some(st => !occupied.has(st));
-      if (this.actors.length >= Math.min(18, Math.max(10, (flow.seats || 0) + 6))) {
+      // 骑手独立调度，不占前厅和桌位。外带客进店等柜台。
+      if (rider && this.actors.filter(a=>!a.exiting && a.kind==="rider").length >= 10) {
         unspawned.push(ev);
         continue;
       }
       const counter = leastBusy(tills, "counter");
       const pickup = leastBusy(pickups, "pickup");
       const station = rider || ev.channel === 1 ? pickup : counter;
-      if (!station) { unspawned.push(ev); continue; }
+      if (!station && !isQr) { unspawned.push(ev); continue; }
       const side = this.uid % 2 ? -1 : 1;
 
       // 堂食同桌选座：按同行人数寻找整桌/足额空位，优先完全空着的合身餐桌。
@@ -280,7 +285,7 @@ var OpsLive = class {
       if (dine) {
         const freeByTable = new Map();
         for (const st of seats) {
-          if (occupied.has(st)) continue;
+          if (occupied.has(st) || privateTables.has(tableKey(st))) continue;
           const tk = tableKey(st);
           let arr = freeByTable.get(tk);
           if (!arr) freeByTable.set(tk, (arr = []));
@@ -293,7 +298,7 @@ var OpsLive = class {
             load: tableLoad.get(tk) || 0,
             rot: (idx + this.uid * 3) % Math.max(1, freeByTable.size),
           }))
-          .filter((g) => g.list.length >= wantParty && (!(mode === "banquet" || profile.noShare) || g.load === 0))
+          .filter(g => g.list.length >= wantParty && (!(profile.noShare || isDiningRoom(layout.pieces[g.list[0].index].id)) || !g.load))
           .sort((a, b) =>
             (a.load > 0 ? 1 : 0) - (b.load > 0 ? 1 : 0) ||
             (a.list.length - wantParty) - (b.list.length - wantParty) ||
@@ -324,19 +329,20 @@ var OpsLive = class {
         }
         if (!chair || !directTree) { ev.waitForSeat = true; unspawned.push(ev); continue; }
         arrival = opsStreetPath(shape, directTree.doorIndex, directTree.entry[0], side);
-        path = [...arrival.points.reverse(), ...directTree.entry];
+        const approach = walkPath(grid,directTree.entry,this.uid);
+        path = [...arrival.points.reverse(), ...approach];
         insideStart = arrival.points.length;
         seatIndex = path.length - 1;
         serviceIndex = seatIndex;
         exit = opsStreetPath(shape, directTree.doorIndex, directTree.entry[0], -side);
-        path.push(...directTree.entry.slice(0, -1).reverse());
+        path.push(...walkPath(grid,directTree.entry.slice().reverse(),this.uid+1).slice(1));
         insideEnd = path.length - 1;
         path.push(...exit.points);
       } else {
         const tree = opsRouteTree(shape, grid, station.customer);
         if (!tree) { unspawned.push(ev); continue; }
         arrival = opsStreetPath(shape, tree.doorIndex, tree.entry[0], side);
-        path = [...arrival.points.reverse(), ...tree.entry];
+        path = [...arrival.points.reverse(), ...walkPath(grid,tree.entry,this.uid)];
         insideStart = arrival.points.length;
         serviceIndex = path.length - 1;
         let seatTree = tree;
@@ -344,7 +350,7 @@ var OpsLive = class {
           const via = pickup && tree.seat(pickup.customer);
           seatTree = pickup && opsRouteTree(shape, grid, pickup.customer);
           if (!via || !seatTree) { unspawned.push(ev); continue; }
-          path.push(...via.slice(1));
+          path.push(...walkPath(grid,via,this.uid+1).slice(1));
           pickupIndex = path.length - 1;
         }
         if (dine && chosenChairs) {
@@ -352,7 +358,7 @@ var OpsLive = class {
             const leadSeat = grp.list[0];
             const seatPath = seatTree.seat(leadSeat.stand);
             if (!seatPath) continue;
-            path.push(...seatPath.slice(1));
+            path.push(...walkPath(grid,seatPath,this.uid+2).slice(1));
             chair = leadSeat;
             party = wantParty > 1 ? grp.list.slice(1, wantParty) : null;
             for (const c of grp.list.slice(0, wantParty)) occupied.add(c);
@@ -365,7 +371,7 @@ var OpsLive = class {
         // 返程走最近可达入口，堂食离席不必再绕去排队。
         const back = chair ? opsRouteTree(shape, grid, chair.stand) : tree;
         exit = opsStreetPath(shape, back.doorIndex, back.entry[0], -side);
-        path.push(...back.entry.slice(0, -1).reverse());
+        path.push(...walkPath(grid,back.entry.slice().reverse(),this.uid+3).slice(1));
         insideEnd = path.length - 1;
         path.push(...exit.points);
       }
@@ -388,7 +394,10 @@ var OpsLive = class {
       const id = this.uid++;
       const tickets = ev.ticket ? [ev.ticket] : [];
       if (rider) this.p.audio?.cue("scooter", .16, 14000, "ambience");
-      this.actors.push({
+      const noShare = chair && (profile.noShare || isDiningRoom(layout.pieces[chair.index].id));
+      if (noShare) privateTables.add(tableKey(chair));
+      const actor = {
+        noShare, speed: 1.17 + (id*7%9)*.026,
         id, kind: rider ? "rider" : "customer", face: ev.waiter?.face ?? (id * 7) % 13,
         shirt: rider ? id % 2 ? "#f5b82e" : "#2f8be6"
           : ev.waiter?.shirt || ["#e07b53", "#58997f", "#6a88b8", "#c9748f", "#cd924b", "#866ca5"][id % 6],
@@ -401,26 +410,56 @@ var OpsLive = class {
         insideStart, insideEnd, arriveNormal: arrival.normal, departNormal: exit.normal,
         streetNormal: arrival.normal, alpha: ev.waiter ? 1 : 0, seg: 0, pt: [...path[0]], ev,
         ticket: tickets[0] || null, tickets, settled: false, state: "arrival", born: this.clock,
-      });
+      };
+      actor.friends=partyWalkers(actor,shape,grid);
+      this.actors.push(actor);
     }
     return unspawned;
   }
   syncCrew(s, shape, layout) {
     const shift = shopRoster(s);
-    const key = shift.workers.map(w => w.id).join(",");
-    if (this.crewKey !== key || !this.crew.length) {
-      const positions = shopStands(shape, layout, this.flow, shift.workers, s);
-      this.crew = positions.map(({worker, pt}) => {
-        const prev = this.crew.find(c => c.worker === worker);
-        if (prev) { prev.home = pt; prev.returning = null; return prev; }
-        return { worker, pt: pt.slice(), home: pt, facing: [1, 1] };
-      });
-      this.crewKey = key;
+    const roster = this.clockingOut ? shift.workers.filter(w=>!w.id) : shift.workers;
+    const key = roster.map(w=>w.id).join(",");
+    if (this.crewKey !== key || !this.crew.length || roster.some(w=>!this.crew.some(c=>c.worker===w))) {
+      const positions = shopStands(shape, layout, this.flow, roster, s);
+      let arrivals=0;
+      for (const {worker,pt} of positions) {
+        const prev = this.crew.find(c=>c.worker.id===worker.id);
+        if (prev) {
+          prev.worker=worker;
+          prev.home=pt;
+          prev.returning=null;
+          if (prev.trip && !prev.trip.entering) {
+            const trip=prev.trip;
+            trip.path=[prev.pt,...trip.path.slice(0,trip.seg+1).reverse()];
+            trip.door=trip.seg+1-trip.door;
+            trip.seg=0;
+            trip.entering=true;
+          }
+          continue;
+        }
+        const c={worker,home:pt,pt:pt.slice(),facing:[1,1]};
+        if (worker.id) {
+          c.trip=crewPassage(c,shape,this.flow.staffGrid,true);
+          if (c.trip) {
+            c.trip.delay=arrivals++*380;
+            c.pt=c.trip.path[0].slice();
+            c.streetNormal=c.trip.normal;
+            c.alpha=0;
+          }
+        }
+        this.crew.push(c);
+      }
+      this.crewKey=key;
     }
     for (const c of this.crew) {
-      c.on = shift.onDuty.includes(c.worker);
-      if (!c.on) {
-        c.job = null; c.action = ""; c.carry = false; c.walking = false;
+      c.on=!this.clockingOut && shift.onDuty.includes(c.worker);
+      if (c.on) continue;
+      c.job=null; c.action=""; c.carry=false;
+      if (c.worker.id && !c.trip) {
+        c.returning=null;
+        c.trip=crewPassage(c,shape,this.flow.staffGrid,false);
+        if (!c.trip) c.gone=true;
       }
     }
   }
@@ -447,7 +486,7 @@ var OpsLive = class {
       }
     }
     if (!goal || opsDist(c.pt,goal)<.12) return;
-    const path=opsRouteTree(null,grid,goal)?.from(c.pt);
+    const path=staffWalkPath(c,grid,goal);
     if (path) c.returning={path,seg:1,goal};
   }
   // 每个工位只派一名当班人员。兼岗店长按顺序收款、制作、取餐、送达。
@@ -461,9 +500,9 @@ var OpsLive = class {
     const score = (c) => (opsDist(c.pt, station.stand) < .42 ? -8 : 0)
       + (c.worker.id && (make ? c.worker.role === 0 : c.worker.role >= 2) ? -6 : 0)
       + opsDist(c.pt, station.stand);
-    for (const c of available.filter(c => !c.job).sort((x, y) => score(x) - score(y))) {
+    for (const c of available.filter(c => !c.job && !c.trip).sort((x, y) => score(x) - score(y))) {
       if (this.crew.some(other => other.job && opsDist(other.job.station.stand,station.stand)<.52)) return false;
-      const path = opsRouteTree(null, this.flow.staffGrid, station.stand)?.from(c.pt);
+      const path = staffWalkPath(c, this.flow.staffGrid, station.stand);
       if (!path) continue;
       c.returning = null;
       const bundleExtra = make && a.tickets?.length > 1 ? (a.tickets.length - 1) * 320 : 0;
@@ -489,7 +528,8 @@ var OpsLive = class {
     a.seatIndex = -1;
     a.state = "leave";
     a.exiting = true;
-    this.spawnFloat(a.pt.slice(), reason === "balkLost" ? "队太长，换一家" : "等太久了", "warn");
+    const desk = a.ev.channel===0 ? "收银" : "取餐";
+    this.spawnFloat(a.pt.slice(), desk + (reason === "balkLost" ? "队太长" : "等太久了"), "warn");
   }
   waitOutside(s, elapsed) {
     for (let i = this.visitQueue.length - 1; i >= 0; i--) {
@@ -504,10 +544,11 @@ var OpsLive = class {
     }
   }
   runService(s, layout, elapsed) {
+    dispatchCleaning(this,s);
     const makers = this.flow.stations.filter(st => !st.reason && st.stand &&
       (layout.pieces[st.index].id.startsWith("gear:") || layout.pieces[st.index].id === "prep"));
     const staffGrid = this.flow.staffGrid;
-    const canReach = (st) => !!(st?.stand && opsRouteTree(null, staffGrid, st.stand));
+    const canReach = (st) => !!st?.stand && opsFreeLane(staffGrid,st.stand,0,0);
     for (const a of this.actors) {
       if (a.outside) continue;
       if (this.crew.some(c => c.job?.actor === a)) { a.serviceWait = 0; continue; }
@@ -565,8 +606,9 @@ var OpsLive = class {
       }
     }
     for (const c of this.crew) {
+      if (c.trip) { walkShift(c,elapsed); continue; }
       const job = c.job;
-      if (!job || !this.actors.includes(job.actor)) {
+      if (!job || (job.action!=="clean" && !this.actors.includes(job.actor))) {
         c.job = null; c.walking = false; c.action = ""; c.carry = false;
         this.parkCrew(c);
         const ret = c.returning;
@@ -578,7 +620,7 @@ var OpsLive = class {
       c.carry = action === "serve";
       c.action = "";
       if (job.seg < path.length) {
-        if (opsWalk(c, path[job.seg], elapsed * 0.0024)) job.seg++;
+        if (opsWalk(c, path[job.seg], elapsed * (.00212 + (c.worker.id%5)*.000085))) job.seg++;
         continue;
       }
       if (action === "make" && !job.started) {
@@ -590,6 +632,13 @@ var OpsLive = class {
       c.facing = opsVector(c.pt, station.at);
       job.remaining -= elapsed;
       if (job.remaining > 0) continue;
+      if (action === "clean") {
+        const index=this.dirtyTables.indexOf(job.tableKey);
+        if (index>=0) this.dirtyTables.splice(index,1);
+        c.job=null; c.action="";
+        this.p.audio?.cue("dishes",.12,1500,"ambience");
+        continue;
+      }
       if (action === "cash") {
         // 堂食顾客在收银台结账瞬间逐单扣料并入账。
         const res = this.settleActor(s, layout, a);
@@ -611,7 +660,7 @@ var OpsLive = class {
       }
       if (action === "serve") this.p.audio?.cue("dishes", .16, 9000, "ambience");
       if (action === "collect" && a.chair) {
-        const route = opsRouteTree(null, staffGrid, a.chair.stand)?.from(c.pt);
+        const route = staffWalkPath(c, staffGrid, a.chair.stand);
         if (route && this.crew.some(other => other !== c && other.job && opsDist(other.job.station.stand,a.chair.stand)<.52)) {
           a.state="serve"; c.job=null; c.action=""; continue;
         }
@@ -631,6 +680,7 @@ var OpsLive = class {
       a.serviceWait = 0;
       c.job = null; c.carry = false; c.action = "";
     }
+    if (this.crew.some(c=>c.gone)) this.crew=this.crew.filter(c=>!c.gone);
   }
   // 每次相遇锁定一个让行方向。保留原有通道和目标点，不反复替换下一步。
   guide(a, to, elapsed) {
@@ -704,7 +754,22 @@ var OpsLive = class {
         : a.seg === end-1 ? t4(opsDist(a.pt,a.path[end])/1.15,0,1) : a.seg >= end ? 0 : 1;
     }
     // 刚拐弯或两条队伍汇合时，沿双方现有间距微调，保留既定前进方向。
-    const walkers = this.actors.filter(a => !a.outside && !a.seated && a.alpha > 0);
+    const walkers = [];
+    const join = (p,grid) => {
+      if (p.seated || p.done || p.alpha===0 || p.sit>0) return;
+      if (!p.ev) {
+        const decay=Math.exp(-elapsed/165);
+        p.offset=(p.offset || [0,0]).map(v=>v*decay);
+        if (!p.streetNormal && !opsFreeLane(grid,p.pt,...p.offset)) p.offset=[0,0];
+      }
+      walkers.push(p);
+    };
+    for (const a of this.actors) if (!a.outside) {
+      join(a,this.flow?.customerGrid);
+      for(const f of a.friends || []) join(f,this.flow?.customerGrid);
+    }
+    for (const c of this.crew) if (c.walking) join(c,this.flow?.staffGrid);
+    else c.offset=null;
     for (let i=0; i<walkers.length; i++) for (let j=i+1; j<walkers.length; j++) {
       const a = walkers[i], b = walkers[j];
       const dx = a.pt[0]+a.offset[0]-b.pt[0]-b.offset[0];
@@ -716,7 +781,7 @@ var OpsLive = class {
         const step = who===a ? delta : -delta;
         const x = who.offset[0]+dx*step, y = who.offset[1]+dy*step;
         if (Math.hypot(x,y) > 0.39) continue;
-        const grid = this.flow?.customerGrid;
+        const grid = who.worker ? this.flow?.staffGrid : this.flow?.customerGrid;
         const clear = (u,v) => who.streetNormal || (opsFreeLane(grid,who.pt,u,v) && opsFreeLane(grid,who.pt,u/2,v/2));
         if (clear(x,y)) who.offset = [x,y];
         else if (clear(x,who.offset[1])) who.offset[0] = x;
@@ -728,6 +793,7 @@ var OpsLive = class {
     const closingBell = !!(this.p?.s?.ops?.active && this.p.s.time >= this.p.s.ops.dayCloseAt);
     for (let i = this.actors.length - 1; i >= 0; i--) {
       const a = this.actors[i], lost = a.ev.type === "lost";
+      if (!a.outside) moveParty(a,elapsed);
       a.walking = false;
       a.waitingInLine = false;
       a.offsetGoal = null;
@@ -798,6 +864,7 @@ var OpsLive = class {
         continue;
       }
       if (a.state === "leave") {
+        if (!a.exiting) markTableUsed(this,a);
         a.seated = false; a.meal = false; a.exiting = true;
         if (a.sit > 0) continue;
       }
@@ -861,10 +928,13 @@ var OpsLive = class {
         continue;
       }
       const to = a.path[a.seg + 1];
-      if (!to) { this.actors.splice(i, 1); continue; }
+      if (!to) {
+        if (!a.friends?.some(f=>!f.done)) this.actors.splice(i,1);
+        continue;
+      }
       const pace = this.guide(a, to, elapsed);
       const stop = a.exiting ? a.path.length - 1 : a.qr ? a.seatIndex : a.state==="selfPickup" ? a.pickupIndex : a.ordered ? a.seatIndex : a.serviceIndex;
-      let budget = elapsed * (a.exiting ? 0.00148 : 0.00126) * pace;
+      let budget = elapsed * (a.exiting ? 0.00148 : .001*(a.speed || 1.26)) * pace;
       while (budget > 0 && a.seg < stop) {
         const next = a.path[a.seg+1], remaining = opsDist(a.pt,next);
         if (!opsWalk(a, next, budget)) break;
@@ -903,6 +973,11 @@ var OpsLive = class {
       this.lastTs = now;
       return false;
     }
+    if (ops.phase==="open" && ops.today) {
+      this.dirtyTables=ops.today.dirtyTables || [];
+      if (this.dirtyTables.length && !this.flow) this.flow=l7(shape,layout,kinds,true);
+      if (ops.speed && !ops.today.dirtyTables) ops.today.dirtyTables=this.dirtyTables;
+    }
     if (ops.phase === "open" && !ops.speed) {
       if(!this.visitQueue.length && ops.today?.pendingTickets?.some(t=>t.waitingOutside)){
         for(const tk of ops.today.pendingTickets.filter(t=>t.waitingOutside))
@@ -923,6 +998,14 @@ var OpsLive = class {
     const elapsed = dt * animScale;
     this.clock += elapsed;
     if (!this.flow) this.flow = l7(shape, layout, kinds, true);
+    if (this.dirtyTables.length && this.checkedTables!==this.flow) {
+      const keys=new Set(diningSeats(s.venture?.service,layout,this.flow).map(opsTableKey));
+      for(let i=this.dirtyTables.length-1;i>=0;i--)
+        if (!keys.has(this.dirtyTables[i])) this.dirtyTables.splice(i,1);
+      this.checkedTables=this.flow;
+    }
+    if (ops.phase==="open" && s.time>=ops.dayCloseAt && !ops.today.pendingTickets?.length &&
+        !this.actors.length && !this.dirtyTables.length) this.clockingOut=true;
     this.syncCrew(s, shape, layout);
 
     // 读档或重置动画后，未绑定画面人物的待结单统一重新排入进店/骑手队列，绝不无声扣款或幽灵收钱。
@@ -1035,7 +1118,7 @@ var OpsLive = class {
 
     // 实时同步真实在座人数与真实排队人数到营运中心，绝不虚报排队或满座。
     if (ops.phase === "open" && ops.today) {
-      ops.today.seatedNow = this.actors.reduce((n,a)=>n+(a.exiting?0:a.seated?1+(a.party?.length||0):a.refilling?(a.party?.length||0):0),0);
+      ops.today.seatedNow = this.actors.reduce((n,a)=>n+Number(!!a.seated)+(a.friends || []).filter(f=>f.seated).length,0);
       const beingServed = new Set(this.crew.filter((c) => c.job?.actor).map((c) => c.job.actor));
       const queuedInShop = this.actors.filter(
         (a) =>
@@ -1045,11 +1128,12 @@ var OpsLive = class {
           !beingServed.has(a) &&
           (a.waitingInLine || ["pay", "cook", "collect"].includes(a.state)),
       ).length;
+      ops.today.indoorQueue = queuedInShop;
       ops.today.queueNow = queuedInShop + this.visitQueue.length;
     }
 
     // 3. Advance operating simulation clock if open and unpaused
-    if (ops.phase !== "open" || !ops.speed) return this.actors.length > 0 || this.peds.length > 0 || this.floats.length > 0;
+    if (ops.phase !== "open" || !ops.speed) return this.actors.length > 0 || this.peds.length > 0 || this.floats.length > 0 || this.crew.some(c=>c.trip || c.walking);
     // 参考动物园之星/过山车之星三档节奏，且人物动作倍速与时钟倍速匹配，避免高倍速产生假性积压：
     // 1x = 0.8分/秒（1小时≈75秒），2x = 2.0分/秒（1小时=30秒），3x = 4.5分/秒（1小时≈13秒）。
     if (s.time >= ops.dayCloseAt) {
@@ -1057,7 +1141,8 @@ var OpsLive = class {
       const today = ops.today;
       today.closingMs = (today.closingMs || 0) + elapsed;
       if (today.closingMs < 60000 &&
-          (today.pendingTickets?.length || this.actors.length || this.floats.length)) return true;
+          (today.pendingTickets?.length || this.actors.length || this.floats.length ||
+            this.dirtyTables.length || this.crew.some(c=>c.worker.id))) return true;
       const rec = opsCloseDay(s, lot);
       this.reset();
       p.store?.();
@@ -1069,6 +1154,11 @@ var OpsLive = class {
       const stepMin = Math.floor(this.simAcc);
       this.simAcc -= stepMin;
       const spawned = opsStep(s, lot, stepMin, this.flow, true);
+      // 本帧刚收完的桌先叫老号，再接本批新客。
+      if (spawned.length && this.visitQueue.length) {
+        const rest=this.spawnActors(shape,layout,this.flow,this.visitQueue.splice(0));
+        this.visitQueue.push(...rest);
+      }
       if (spawned.length) {
         if (spawned.some(ev => ev.ticket && ev.channel === 2)) p.audio?.cue("order", .26, 6000);
         const overflow = this.spawnActors(shape, layout, this.flow, spawned);
@@ -1083,6 +1173,9 @@ var OpsLive = class {
                 opsCancelPendingTicket(s, ev.ticket.id);
                 ops.today.queueLost++;
               }
+            } else if (ev.waitForSeat && ev.partySize>opsTableCapacities(layout,this.flow,s.venture?.service).maxTable) {
+              // 店内根本没有匹配桌型，不发永远叫不到的号。
+              if (opsCancelPendingTicket(s,ev.ticket.id)) ops.today.seatLost++;
             } else if (this.visitQueue.length < 6) {
               ev.ticket.waitingOutside=true;
               frontTicket(ops,ev.ticket);

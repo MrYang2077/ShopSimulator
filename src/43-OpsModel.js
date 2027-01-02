@@ -280,7 +280,7 @@ function opsTableCapacities(layout, flow, service) {
   const seats = diningSeats(service, layout, flow);
   const byTable = new Map();
   for (const st of seats) {
-    const key = st.table ? Math.round(st.table[0] * 10) + "," + Math.round(st.table[1] * 10) : "p:" + st.index;
+    const key = opsTableKey(st);
     byTable.set(key, (byTable.get(key) || 0) + 1);
   }
   const sizes = Array.from(byTable.values());
@@ -456,6 +456,7 @@ function opsBuildOrderItems(profile, ch, partySize, eligible, firstDayDiscount, 
 
 function opsFreshToday(day) {
   return {
+    dirtyTables: [],
     day,
     pass: 0,
     dineOrders: 0,
@@ -1541,7 +1542,7 @@ function opsServeSlice(s, lot, until, layout, cap, kinds, flow, deferSettle = fa
       dishSlot: leadItem.dishSlot,
       unitPrice: basket.unitPrice,
       ...(basket.courses ? {courses:basket.courses} : {}),
-      ...(basket.rounds ? {rounds:basket.rounds,perGuest:basket.perGuest} : {}),
+      ...(basket.rounds ? {rounds:basket.rounds,roundKinds:basket.roundKinds,perGuest:basket.perGuest} : {}),
       items: basket.items,
       addons: basket.addons,
       partySize,

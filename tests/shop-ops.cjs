@@ -215,6 +215,8 @@ function test() {
     assert.equal(A3(s.cash-cash),basket.unitPrice);
     assert.deepEqual(u3(s,cap).stock,stock);
 
+    assert.deepEqual(live.dirtyTables,[opsTableKey(chair)]);
+    live.reset();
     // 限定只剩一张双人桌。大组保留候位，先叫最早能坐下的组。
     const seats=diningSeats("buffet",plan,flow);
     const pair=seats.filter(st=>st.index===seats[0].index).slice(0,2);
@@ -227,12 +229,15 @@ function test() {
     frontLine(shape,restored,s,0,true);
     assert.equal(restored.visitQueue[1].waiter.label,"A02");
     const paused=new Play(), copy=F4(s);
+    copy.ops.today.dirtyTables=[opsTableKey(chair)];
     copy.ops.today.pendingTickets=restored.visitQueue.map(e=>e.ticket);
     paused.load(copy);
     const waiting=paused.opsLive=new OpsLive(paused);
     waiting.tick(1000);
     assert.deepEqual(waiting.visitQueue.map(e=>e.waiter.label),["B01","A02","A03"]);
     assert.equal(copy.ops.today.nextQueueNo,3);
+    assert.deepEqual(waiting.dirtyTables,[opsTableKey(chair)]);
+    assert(waiting.flow.stations.some(st=>st.seat && opsTableKey(st)===waiting.dirtyTables[0]));
     const rest=live.spawnActors(shape,plan,small,restored.visitQueue);
     assert.deepEqual(rest.map(e=>e.partySize),[4,1]);
     assert.equal(s.ops.today.lastCalled,"A02");
@@ -728,8 +733,13 @@ function test() {
   ], zones: [], style: 0};
   const live = new OpsLive({});
   const visitors = [{type: "customer", channel: 0}, {type: "rider", channel: 2}];
-  live.spawnActors(shape, plan, l7(shape, plan, [0], true), visitors);
+  const hallMap=l7(shape,plan,[0],true);
+  live.spawnActors(shape, plan, hallMap, visitors);
   assert.equal(live.actors.length, 2);
+  assert(live.actors.some(a=>a.path.slice(a.insideStart+1,a.insideEnd+1).some((p,i)=>{
+    const before=a.path[i+a.insideStart];
+    return Math.abs(p[0]-before[0])>.05 && Math.abs(p[1]-before[1])>.05;
+  })));
   assert(live.actors[0].seatIndex > live.actors[0].serviceIndex);
   assert.equal(live.actors[1].seatIndex, -1);
   for (const actor of live.actors) {
@@ -739,7 +749,7 @@ function test() {
     assert(opsDist(actor.path.at(-1), shape.doors[0]) > 4);
     for (let i = 1; i < actor.path.length; i++) {
       const [x, y] = actor.path[i - 1], [u, v] = actor.path[i];
-      if (i > actor.insideStart && i <= actor.insideEnd) assert(x === u || y === v);
+      if (i > actor.insideStart && i <= actor.insideEnd) assert(walkClear(hallMap.customerGrid,[x,y],[u,v]));
       else if (i < actor.insideStart || i > actor.insideEnd+1) assert(y >= shape.h);
       for (let j = 0; j <= 100; j++) {
         assert(!plan.pieces.some((piece) => $6(piece, x + (u - x) * j / 100, y + (v - y) * j / 100, 0)));
@@ -1294,6 +1304,55 @@ function test() {
     style: 0,
   };
   const twoTableFlow = l7(twoTableShape, twoTablePlan, [0], true);
+  // 高峰的骑手不占桌。实测进店、离席、服务员交班和最后一次擦桌之后的翻台。
+  {
+    const state={kind:0,time:720,ops:{phase:"open",active:true,dayOpenAt:600,dayCloseAt:1200,market:{tempLeave:[]}}};
+    const team=s2(state);
+    team.autoPlan=false;
+    team.owner.hourly=true;
+    team.owner.rota.fill(0xffffff);
+    const waiter={...team.owner,id:301,role:3,skills:[],frontDuties:2,rota:Array(7).fill(0xffffff)};
+    team.members=[waiter];
+    const live=new OpsLive({s:state});
+    live.flow=twoTableFlow;
+    const shift=()=>live.syncCrew(state,twoTableShape,twoTablePlan);
+    const step=()=>{live.moveVisitors(50); live.runService(state,twoTablePlan,50);};
+    shift();
+    const server=live.crew.find(c=>c.worker===waiter);
+    assert(server.trip?.entering && server.alpha===0 && server.pt[1]>twoTableShape.h);
+    for(let i=0;i<400&&server.trip;i++) step();
+    assert(!server.trip && server.alpha===1 && opsDist(server.home,server.pt)<.05);
+    live.actors=Array.from({length:18},()=>({kind:"rider",outside:true,pt:[1,2]}));
+    const seat=()=>live.spawnActors(twoTableShape,twoTablePlan,twoTableFlow,[
+      {type:"customer",channel:0,recipeKind:0,orderMode:"qr",partySize:2,dineMin:20}
+    ]);
+    assert.equal(seat().length,0);
+    assert.equal(seat().length,0);
+    assert(seat()[0].waitForSeat);
+    live.actors.splice(0,18);
+    const group=live.actors[0];
+    for(let i=0;i<400 && !(group.seated && group.friends[0].seated);i++) live.moveVisitors(50);
+    assert(group.seated && group.friends[0].seated);
+    group.state="leave";group.meal=true;group.wait=0;
+    for(let i=0;i<80 && !server.job;i++) step();
+    assert.deepEqual(live.dirtyTables,[opsTableKey(group.chair)]);
+    assert.equal(server.job?.action,"clean");
+    assert(seat()[0].waitForSeat);
+    const here=server.pt.slice();
+    waiter.rota.fill(0);
+    shift();
+    assert(!server.on && server.trip && !server.trip.entering && !server.job);
+    assert.deepEqual(server.pt,here);
+    let wiping=0;
+    for(let i=0;i<600 && (live.dirtyTables.length||live.crew.includes(server));i++){
+      step();
+      if(live.crew.some(c=>!c.worker.id && c.action==="clean")) wiping++;
+    }
+    assert(wiping>20 && !live.crew.includes(server) && !live.dirtyTables.length);
+    assert.equal(server.alpha,0);
+    assert.equal(seat().length,0);
+    assert.equal(live.actors.at(-1).chair.index,group.chair.index);
+  }
   const spreadLive = new OpsLive({});
   spreadLive.spawnActors(twoTableShape, twoTablePlan, twoTableFlow, [
     { type: "customer", channel: 0, recipeKind: 0 },
@@ -1516,6 +1575,12 @@ function test() {
     assert.equal(grp.serviceIndex, grp.seatIndex, "QR diner goes directly to table without counter stop");
     assert.equal(grp.party.length, 3, "4p party should hold lead + 3 companion chairs");
     assert.equal(dinePlan.pieces[grp.chair.index].id, "set4", "4p party must pick 4-seat table over 2-seat table");
+    assert.equal(new Set(grp.friends.map(f=>f.delay)).size,3);
+    assert.equal(new Set(grp.friends.map(f=>f.speed)).size,3);
+    for(const f of grp.friends) {
+      assert(opsDist(f.path[f.seatIndex],f.chair.stand)<.08);
+      assert(f.chair!==grp.chair && f.chair.index===grp.chair.index);
+    }
     // Second 4p group cannot overlap on the occupied 4-seat table
     const unsp2 = qrLive.spawnActors(dineShape, dinePlan, dineFlow, [{
       type: "customer", channel: 0, recipeKind: 47, partySize: 4, orderMode: "qr", dineMin: 95,
@@ -1531,6 +1596,7 @@ function test() {
     }
     assert(saw.has("qr") && saw.has("cook") && saw.has("serve"), "QR table must go qr -> cook -> serve");
     assert(grp.settled && grp.meal, "QR table should settle at seat and receive meal");
+    assert(grp.friends.every(f=>f.seated));
     assert(maxEatWait >= 95 * 1250 - 200, "hotpot meal wait should match 95 game minutes, got " + maxEatWait);
   }
 

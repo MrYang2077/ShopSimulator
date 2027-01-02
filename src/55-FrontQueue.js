@@ -47,7 +47,8 @@ function queuePanel(screen,p,ops,y) {
   const line=p.opsLive?.visitQueue || [], enabled=ops.numbering!==false;
   const waiting=line.length ? line.map(ev=>ev.ticket) : (ops.today?.pendingTickets||[]).filter(tk=>tk.waitingOutside);
   screen.box(15,y,402,104,12,"#fff4df");
-  screen.text("门口候位 · "+waiting.length+" 组",29,y+25,16,X);
+  const dirty=ops.today?.dirtyTables?.length || 0;
+  screen.text("候位 "+waiting.length+" 组  ·  待收 "+dirty+" 桌",29,y+25,15,X);
   screen.button(273,y+9,128,34,enabled?"取号已开":"取号已关",()=>{
     ops.numbering=!enabled;
     for (const tk of waiting) frontTicket(ops,tk);

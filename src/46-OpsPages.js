@@ -50,7 +50,7 @@ function openOpsHub(page, tab = 0, back = page.open, revFilter = 0) {
         y+=118;
         screen.box(15, y, 402, 222, 12, "white");
         screen.text("客流、点单与流失诊断", 28, y + 22, 15, X);
-        screen.pair(y + 50, "路过 / 排队", t.pass + " 人次 · 排队 " + t.queueNow + " · 在座 " + (t.seatedNow || 0));
+        screen.pair(y + 50, "客流", t.pass + " 人次 · 店内等候 " + (t.indoorQueue || 0) + " · 在座 " + (t.seatedNow || 0));
         screen.pair(
           y + 78,
           "点单方式",

@@ -312,18 +312,20 @@ function openShopScene(page) {
     const absent = new Set(
       operating ? s.ops.market.tempLeave.filter((x) => x.day === s.ops.day).map((x) => x.memberId) : [],
     );
-    const tasks = { cash: "收银", make: "制作", collect: "出餐", serve: "上菜" };
+    const tasks = { cash: "收银", make: "制作", collect: "出餐", serve: "上菜", clean: "收桌" };
     p.popup(
       "在店人员 · 周" + we[today] + " " + f1(s.time),
       all
         .map(
           (w) => {
-            const job = p.opsLive?.crew.find(c => c.worker.id === w.id)?.job;
+            const person = p.opsLive?.crew.find(c => c.worker.id === w.id);
+            const job = person?.job;
             const duty = operating && s.ops.phase === "open" && job ? tasks[job.action] : "";
             return (w.id ? w.name + " · " + dutyName(s, w) : "店长") +
             "　" +
             (!w.id
               ? (onDuty.includes(w) ? "在店 · " + (duty || "当班") : "在店 · 休息")
+              : person?.trip ? (person.trip.entering ? "进店上班" : "下班离店")
               : !X5(w, s.time)
                 ? A1(w.at) + " 到岗"
                 : absent.has(w.id)

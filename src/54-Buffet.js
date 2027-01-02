@@ -62,7 +62,7 @@ function banquetBasket(pool, people, discount, sold=()=>0) {
   if (!food.length || pool.some(d=>d.limit && sold(d)+people>d.limit)) return null;
   const courses=[];
   const batch=(name,dishes)=>{
-    if (dishes.length) courses.push({name,kind:dishes[0].k,count:dishes.length});
+    if (dishes.length) courses.push({name,kind:dishes[0].k,count:dishes.length,kinds:dishes.map(d=>d.k)});
   };
   batch("饮品",drinks);
   if(food.length>1) batch("前菜",food.slice(0,Math.floor(food.length/2)));
@@ -80,11 +80,11 @@ function banquetBasket(pool, people, discount, sold=()=>0) {
 
 // 每位取两轮餐食，另可取饮料与甜品。入场时整桌一次备料，走动和重复取餐不再结账。
 function buffetBasket(pool, people, discount, rand, sold = () => 0) {
-  const items = [], rounds = [], remaining = new Map();
+  const items = [], rounds = [], roundKinds = [], remaining = new Map();
   for (const d of pool) remaining.set(d, d.limit ? d.limit - sold(d) : Infinity);
   for (const section of ["菜品","饮料","菜品","甜品"]) {
     const choices = pool.filter(d=>diningSection(d.k)===section);
-    let taken = 0;
+    const picked = [];
     for (let i=0; i<people; i++) {
       const available = choices.filter(d=>remaining.get(d)>0);
       if (!available.length) break;
@@ -93,13 +93,13 @@ function buffetBasket(pool, people, discount, rand, sold = () => 0) {
       const entry = items.find(it=>it.dishK===d.k && it.dishSlot===d.slot);
       if (entry) entry.qty++;
       else items.push({dishK:d.k,dishSlot:d.slot,name:B0(d),qty:1,unitPrice:0});
-      taken++;
+      picked.push(d.k);
     }
-    if (section==="菜品" && taken<people) return null;
-    if (taken) rounds.push(section);
+    if (section==="菜品" && picked.length<people) return null;
+    if (picked.length) { rounds.push(section); roundKinds.push(picked); }
   }
   const perGuest = A3(pool[0].prices[0]*discount);
-  return {items, rounds, perGuest, unitPrice:A3(perGuest*people), addons:[], totalDishCount:items.reduce((n,it)=>n+it.qty,0)};
+  return {items, rounds, roundKinds, perGuest, unitPrice:A3(perGuest*people), addons:[], totalDishCount:items.reduce((n,it)=>n+it.qty,0)};
 }
 
 // 采用现有出餐台，按摆放顺序分区，单台旧店共享台面。额外餐台轮流分担第二轮。
@@ -126,15 +126,16 @@ function buffetReturnTrip(a, flow, s) {
   for (const counter of ordered) {
     const back=route?.from(counter.customer);
     if (!back) continue;
-    const outward=back.slice().reverse();
+    const outward=walkPath(flow.customerGrid,back.slice().reverse(),a.id+a.round);
     const exit=a.path.slice(a.seatIndex+1);
     const indoors=a.insideEnd-a.seatIndex;
-    a.path=[...outward,...back.slice(1),...exit];
+    const inward=walkPath(flow.customerGrid,back,a.id+a.round+1);
+    a.path=[...outward,...inward.slice(1),...exit];
     a.seg=0;
     a.insideStart=0;
     a.serviceIndex=0;
     a.pickupIndex=outward.length-1;
-    a.seatIndex=a.pickupIndex+back.length-1;
+    a.seatIndex=a.pickupIndex+inward.length-1;
     a.insideEnd=a.seatIndex+indoors;
     a.pickup=counter;
     a.seated=false;

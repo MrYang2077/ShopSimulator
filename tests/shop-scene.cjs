@@ -263,6 +263,15 @@ function test() {
     });
     for(let spin=0;spin<4;spin++)renderShop(g,shopCamera(shape,{left:0,top:0,width:432,height:500},{...Y0(),spin}),shape,room,{s:{ops:{active:true,phase:"open",faults:[]}},liveActors:live});
     assert(cups>=4);
+    const cam=shopCamera(shape,{left:0,top:0,width:432,height:500},Y0());
+    for(let kind=0;kind<54;kind++) paintDish(g,cam,{place:chair.table,z:.83,type:dishArt(kind),kind});
+    assert.deepEqual([0,3,5,15,35,47,53].map(dishArt),["drink","coffee","bowl","sweet","grill","pot","pizza"]);
+    assert.equal(tableFoodKind({ticket:{items:[{dishK:5},{dishK:3}]}},1,{kind:47}),3);
+    const buffet={rounds:["菜品","饮料"],ticket:{roundKinds:[[47,35],[33,33]]},round:1,refilling:true};
+    assert.equal(tableFoodKind(buffet,1),35);
+    buffet.refilling=false;
+    assert.equal(tableFoodKind(buffet,1),33);
+    assert.equal(tableFoodKind({servedCourse:1,courses:[{}, {kinds:[44,50]}]},1),50);
   }
   // 贴两面墙的包厢，转向后的任一门可通就能用满六席，堵住最后一扇门则不可用。
   {

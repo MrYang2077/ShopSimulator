@@ -174,7 +174,7 @@ function shopModel(g, cam, origin, turn = 0, hit, scale = 1, rise = 1) {
   }
   return { at, p, slab, cyl, rod, corners, order: (a, b) => depth(at(...a)) - depth(at(...b)) };
 }
-function shopFixture(g, cam, obj, style, index, stagedItems, buffet) {
+function shopFixture(g, cam, obj, style, index, stagedItems, buffet, open=false) {
   const { id, x, y, turn } = obj,
     [title, width, d] = l2(id),
     w = obj.length ?? width;
@@ -215,15 +215,16 @@ function shopFixture(g, cam, obj, style, index, stagedItems, buffet) {
     );
   }
   function tableKit(y=0,z=.83) {
+    if (open && (!buffet || buffet==="mixed")) return;
     if(buffet==="pot"){
       C(0,y,z,.245,.07,ink);
-      C(0,y,z+.07,.268,.17,metal,"#e45b29");
-      for(let i=-1;i<=1;i++) C(.12*i,y+.055*i,z+.245,.053,.025,i?"#99b459":"#ffe8ab");
+      C(0,y,z+.07,.268,.17,metal,open?ink:"#e45b29");
+      if(!open) for(let i=-1;i<=1;i++) C(.12*i,y+.055*i,z+.245,.053,.025,i?"#99b459":"#ffe8ab");
       for(let i of [-1,1]) B(.28*i,y,z+.17,.1,.095,.05,ink);
     } else if(buffet==="grill"){
       B(0,y,z,.58,.42,.075,ink,"#ce5b38");
       for(let j=-3;j<=3;j++) B(.075*j,y,z+.076,.025,.39,.02,dark);
-      for(let j of [-1,1]) B(.12*j,y,z+.1,.145,.21,.05,j<0?"#f5996d":"#bc593d");
+      if(!open) for(let j of [-1,1]) B(.12*j,y,z+.1,.145,.21,.05,j<0?"#f5996d":"#bc593d");
     } else {
       C(0,y,z,.224,.037,cream);
       for(let i=-1;i<=1;i++) C(.105*i,y,z+.04,.065,.04,["#86ae48","#e98945","#ffcc54"][i+1]);
@@ -249,7 +250,7 @@ function shopFixture(g, cam, obj, style, index, stagedItems, buffet) {
           0.014,
         );
     }
-    if(buffet)return tableKit();
+    if(buffet || open)return tableKit();
     B(-0.15, -0.12, 0.825, 0.26, 0.17, 0.12, accent, cream);
     B(-0.15, -0.12, 0.95, 0.14, 0.04, 0.063, "#fffdeb");
     cup(0.17, 0.12, 0.83);
@@ -278,7 +279,7 @@ function shopFixture(g, cam, obj, style, index, stagedItems, buffet) {
     }
   }
   if (extraTables[id] || extraDecor[id])
-    return shopCollection(id, {B,C,R,p,dot,order,chair,table,tableKit:buffet?tableKit:null,herb,feet,cup,wood,leg,cream,dark,trim,accent,ink,w,d,m,front});
+    return shopCollection(id, {B,C,R,p,dot,order,chair,table,tableKit:buffet||open?tableKit:null,herb,feet,cup,wood,leg,cream,dark,trim,accent,ink,w,d,m,front});
   if (id === "set2" || id === "set4") {
     let group = [[0, 0, () => table(id === "set2" ? 0.83 : 1.48, 0.86)]];
     for (let side of [-1, 1])

@@ -473,6 +473,12 @@ function shopFigure(g, cam, person, time) {
     const hand = [k*(holding ? 0.152 : 0.207),
       holding ? 0.227 : action || seated ? 0.173 + k*stir*0.05 : -swing*0.123+0.019,
       base+(holding ? 0.586 : action || seated ? 0.575+k*stir*0.085 : 0.371+0.035*Math.abs(stride))];
+    if (action==="clean" && k===1) {
+      hand[0]=Math.sin(n*9)*.21;
+      hand[1]=.41;
+      hand[2]=.64;
+      ball(...hand,.135,.05,"#88d9c7",.08);
+    }
     const elbow = [k*0.202,hand[1]*0.28,base+(holding || action || seated ? 0.479 : 0.486)];
     limb([k*0.134,0,0.603+base],elbow,0.135,worker ? ivory : cloth);
     limb(elbow,hand,0.104,worker ? "#ffead2" : cloth);
@@ -550,28 +556,6 @@ function opsSeatPosition(a, layout) {
   return a.chair.at.map((v,i) => (i ? obj.y : obj.x) * (1-scale) + v*scale);
 }
 
-function opsTrailPoint(lead, backDist) {
-  const path = lead.path;
-  if (!path?.length) return { pt: lead.pt, facing: lead.facing || [0, 1], street: !!lead.streetNormal };
-  let rem = backDist;
-  let cur = lead.pt;
-  for (let s = Math.min(lead.seg, path.length - 1); s >= 0; s--) {
-    const prev = path[s];
-    const d = Math.hypot(cur[0] - prev[0], cur[1] - prev[1]);
-    if (d >= rem && d > 0.001) {
-      const t = rem / d;
-      return {
-        pt: [cur[0] + (prev[0] - cur[0]) * t, cur[1] + (prev[1] - cur[1]) * t],
-        facing: [cur[0] - prev[0], cur[1] - prev[1]],
-        street: s < lead.insideStart - 1 || s > lead.insideEnd,
-      };
-    }
-    rem -= d;
-    cur = prev;
-  }
-  return { pt: path[0], facing: lead.facing || [0, 1], street: true };
-}
-
 function renderShop(g, cam, shape, layout, opt = {}) {
   const { m, pixel, depth, rect: q } = cam,
     { dot, poly, line, rect } = shopArt(g);
@@ -590,42 +574,30 @@ function renderShop(g, cam, shape, layout, opt = {}) {
       : 1;
     return -0.24 * t4(dOut / 0.43, 0, 1);
   };
-  const visitors = live && opt.s?.ops?.phase === "open" ? live.actors.filter(a => !a.outside && (onStorey(shape,a.pt[0]) || a.refilling && onStorey(shape,a.chair.stand[0])) && !(shape.level===2&&a.streetNormal)).map(a => {
-    const seatObj = a.chair ? layout.pieces[a.chair.index] : null;
-    const seat = a.sit > 0 && seatObj ? opsSeatPosition(a,layout) : null;
-    const sit=a.sit||0, mix = sit*sit*(3-2*sit);
-    const pt = a.pt.map((v,i) => (seat ? v + (seat[i]-v)*mix : v) + (1-mix)*(a.offset?.[i] || 0));
-    return {...a, pt, tallSeat: seatObj?.id === "tallSeat", z: seat ? 0 : sidewalkZ(pt)};
-  }) : [];
-  const companionShirts = ["#b74845", "#34695d", "#dc9852", "#8674b7", "#5c7c99", "#c9748f"];
-  for (const lead of visitors.slice()) {
-    if (!lead.party?.length) continue;
-    lead.party.forEach((chair, i) => {
-      const shirt = companionShirts[(lead.id + i) % companionShirts.length];
-      const face = (lead.face + 2 + i * 3) % 16;
-      if (lead.seated || lead.sit > 0.35 || lead.refilling) {
-        const pt = opsSeatPosition({ chair }, layout);
-        visitors.push({
-          ...lead, chair, pt, party: null, face, shirt,
-          ...(lead.refilling ? { seated:true, sit:1, meal:true, carry:false, streetNormal:null, walking:false, motion:0 } : {}),
-          yaw: null, facing: opsVector(pt, chair.table || lead.chair?.table || lead.pt),
-          alpha: lead.refilling ? 1 : Math.min(lead.alpha, lead.sit || 1), z: 0,
-        });
-      } else {
-        const trail = opsTrailPoint(lead, 0.46 * (i + 1));
-        if (!onStorey(shape, trail.pt[0]) || (shape.level === 2 && trail.street)) return;
-        visitors.push({
-          ...lead, chair: null, seated: false, sit: 0, meal: false, party: null, face, shirt,
-          pt: trail.pt, facing: trail.facing, yaw: null,
-          streetNormal: trail.street ? (lead.exiting ? lead.departNormal : lead.arriveNormal) : null,
-          gait: (lead.gait || 0) - (i + 1) * 1.1,
-          z: trail.street ? sidewalkZ(trail.pt) : 0,
-        });
-      }
-    });
+  const visitors = [];
+  const open = live && opt.s?.ops?.phase === "open";
+  const staff = opt.staff || [];
+  const crew = live?.crew?.length ? live.crew.map(c=>c.offset
+    ? {...c,pt:c.pt.map((v,i)=>v+c.offset[i])} : c)
+    : live ? staff.filter(c=>!c.worker.id) : staff;
+  function visitor(a,lead,seat) {
+    if (a.outside || a.done || !onStorey(shape,a.pt[0]) || (shape.level===2 && a.streetNormal)) return;
+    const seatObj = a.chair && layout.pieces[a.chair.index];
+    const position = a.sit > 0 && seatObj ? opsSeatPosition(a,layout) : null;
+    const sit=a.sit||0, mix=sit*sit*(3-2*sit);
+    const pt=a.pt.map((v,i)=>(position?v+(position[i]-v)*mix:v)+(1-mix)*(a.offset?.[i]||0));
+    visitors.push({...a,pt,seat,lead,meal:a.seated && (lead.meal || lead.refilling),
+      tallSeat:seatObj?.id==="tallSeat",z:position?0:sidewalkZ(pt)});
+  }
+  if (open) for (const a of live.actors) {
+    if (a.outside) continue;
+    visitor(a,a,0);
+    a.friends?.forEach((f,i)=>visitor(f,a,i+1));
   }
   const street = (far) => {
     const people = visitors.filter(a => a.streetNormal && (depth(a.streetNormal)<0) === far);
+    if (shape.level!==2) for (const c of crew)
+      if (c.streetNormal && (depth(c.streetNormal)<0)===far) people.push({...c,z:sidewalkZ(c.pt)});
     if (shape.level!==2 && far === (cam.c < 0)) for (const ped of live?.peds || [])
       people.push({ ...ped, pt:[ped.x,ped.y], z:-0.24, facing:[ped.dir,0], walking:true, kind:"ped" });
     if (shape.level!==2 && far === (depth([0,1])<0) && opt.s?.ops?.phase==="open")
@@ -733,8 +705,27 @@ function renderShop(g, cam, shape, layout, opt = {}) {
       2,
     );
   }
-  const crew = live?.crew?.length ? live.crew : opt.staff || [];
   const centerServed = new Set();
+  function addPlate(seat, type, kind, pt, shared=false) {
+    const surface=tableSurface(layout,seat);
+    if (!onStorey(shape,surface.place[0])) return;
+    const place=pt ? surface.place.map((v,i)=>v*.61+pt[i]*.39) : surface.place;
+    list.push({depth:Math.max(depth(place),depth(seat.table))+.003,
+      plate:{place,z:surface.z,type,kind,shared}});
+  }
+  if (open) {
+    const used=new Set();
+    for(const a of live.actors) if (!a.exiting && a.chair?.table) {
+      const key=opsTableKey(a.chair);
+      if (!a.seated && !a.refilling && !used.has(key) && !live.dirtyTables?.includes(key))
+        addPlate(a.chair,"reserved");
+      used.add(key);
+    }
+    for(const key of live.dirtyTables || []) {
+      const seat=live.flow?.stations.find(st=>st.seat && st.table && opsTableKey(st)===key);
+      if (seat && !used.has(key)) addPlate(seat,"dirty",null,null,true);
+    }
+  }
 
   for (const person of [...crew, ...visitors]) {
     if (person.streetNormal || !onStorey(shape,person.pt[0])) continue;
@@ -749,27 +740,19 @@ function renderShop(g, cam, shape, layout, opt = {}) {
       });
     } else list.push({ depth: depth(who.pt), who });
     if (who.meal && who.chair?.table) {
-      const tablePt = who.chair.table;
-      const place = tablePt.map((v, i) => v * 0.65 + who.pt[i] * 0.35);
-      const tableObj = layout.pieces.find(
-        (pc) =>
-          Math.hypot(pc.x - tablePt[0], pc.y - tablePt[1]) < 0.08 &&
-          (standaloneTables.has(pc.id) || isBareBar(pc.id) || pc.id.startsWith("set")),
-      );
-      const plateZ = isDiningRoom(tableObj?.id) ? .89 : tableObj && isBareBar(tableObj.id) ? 0.78 : 0.639;
-      const course=who.courses?.[who.servedCourse]?.name;
-      const plateDepth = tableObj
-        ? Math.max(depth(place), depth([tableObj.x, tableObj.y]) + 0.002)
-        : depth(place) + 0.002;
-      list.push({ depth: plateDepth, plate: { place, z: plateZ, course } });
-      // 多菜/火锅/烤肉/多人聚餐在桌中央额外摆一盘共享主菜或锅底，画面更丰盛
-      const tKey = Math.round(tablePt[0] * 10) + "," + Math.round(tablePt[1] * 10);
-      if (who.service!=="buffet" && !centerServed.has(tKey) && ((who.ev?.itemCount || 1) >= 2 || who.ev?.hasSeasoning || who.party?.length)) {
-        centerServed.add(tKey);
-        const centerDepth = tableObj
-          ? Math.max(depth(tablePt), depth([tableObj.x, tableObj.y]) + 0.0025)
-          : depth(tablePt) + 0.0025;
-        list.push({ depth: centerDepth, plate: { place: tablePt, z: plateZ } });
+      const lead=who.lead, key=opsTableKey(who.chair);
+      const kind=tableFoodKind(lead,who.seat,opt.s);
+      const type=dishArt(kind);
+      const communal=["pot","grill","pizza","fish"].includes(type);
+      if (!communal || !centerServed.has(key)) {
+        addPlate(who.chair,type,kind,communal?null:who.pt,communal);
+        if (communal) centerServed.add(key);
+      }
+      // 单人点了多款时也展示搭配的饮料或小食。
+      if (!who.seat && !lead.service && !lead.party && lead.ticket?.items?.length>1) {
+        const side=lead.ticket.items[1].dishK;
+        const opposite=who.chair.table.map((v,i)=>2*v-who.pt[i]);
+        addPlate(who.chair,dishArt(side),side,opposite);
       }
     }
   }
@@ -823,12 +806,7 @@ function renderShop(g, cam, shape, layout, opt = {}) {
       slab(0,0,0.08,b.length,item.width-0.02,0.72,trim);
       slab(0,0,0.79,b.length,item.width,0.113,"#bb7849",cream);
     } else if (item.plate) {
-      const [tx, ty] = pixel(item.plate.place, item.plate.z);
-      dot(tx, ty, m * 0.154, "#fffae1", m * 0.089, "#93532f", 0.7);
-      if(item.plate.course==="饮品"){
-        rect(tx-m*.085,ty-m*.25,m*.17,m*.25,"#d4814b",m*.04,"#fff5ce",.7);
-      } else dot(tx, ty - m * 0.02, m * 0.112, item.plate.course==="甜品"?"#efa7ac":"#dc7836", m * 0.068);
-      dot(tx + m * 0.024, ty - m * 0.052, m * 0.051, "#82ad47", m * 0.031);
+      paintDish(g,cam,item.plate);
     } else if (item.who) {
       const { pt, worker } = item.who;
       const [x,y] = pixel(pt, item.who.z || 0);
@@ -852,7 +830,7 @@ function renderShop(g, cam, shape, layout, opt = {}) {
     } else {
       g.save();
       if (opt.preview) g.globalAlpha = 0.57;
-      shopFixture(g, cam, item.obj, layout.style, item.index, stagedByPiece.get(item.index),buffet);
+      shopFixture(g, cam, item.obj, layout.style, item.index, stagedByPiece.get(item.index),buffet,!!open);
       g.restore();
     }
   }
