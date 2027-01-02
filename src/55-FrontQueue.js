@@ -58,25 +58,14 @@ function queuePanel(screen,p,ops,y) {
   screen.text(waiting.map(tk=>frontLabel(ops,tk)).join("  ") ||
     (enabled && ops.today?.lastCalled ? "上次叫号  "+ops.today.lastCalled : "目前无人等位"),29,y+85,14,D,"left",true,365);
 }
-function drawQueueLabels(g, cam, live) {
-  g.save();
-  g.font='bold 10px "Microsoft YaHei", sans-serif';
-  g.textAlign="center";g.textBaseline="middle";
-  const {rect}=shopArt(g);
-  // 缩小时把号码排成门口的小号牌，避免遮住店内的餐桌。
-  const people=(live.visitQueue||[]).map(ev=>ev.waiter).filter(Boolean);
-  if (people.length) {
-    const points=people.map(a=>cam.pixel(a.pt,1.38));
-    const cols=Math.min(people.length,3), rows=Math.ceil(people.length/cols);
-    const mid=points.reduce((sum,pt)=>sum+pt[0],0)/points.length;
-    const left=t4(mid-cols*16,cam.rect.left+3,cam.rect.left+cam.rect.width-cols*16*2-3);
-    const top=Math.min(...points.map(pt=>pt[1]))-rows*17;
-    people.forEach((a,i)=>{
-      const x=left+i%cols*32+16,y=top+Math.floor(i/cols)*17+8;
-      g.globalAlpha=a.alpha;
-      rect(x-15,y-8,30,16,a.impatient?"#b74427":"#205e53",6,"#fff3ce",1);
-      g.fillStyle="#fff9df";g.fillText(a.label,x,y+.4,27);
-    });
-  }
-  g.restore();
+// 门口只留一块队首号牌，营业中心仍列出全部候位组。
+function frontQueueSign(live) {
+  const first = live.visitQueue[0]?.waiter;
+  if (!first) return null;
+  const count = live.visitQueue.length;
+  return {
+    pt: first.pt,
+    text: first.label + (count > 1 ? " · 共" + count + "组" : ""),
+    tone: live.visitQueue.some(ev => ev.waiter?.impatient) ? "late" : "queue",
+  };
 }

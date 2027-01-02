@@ -828,6 +828,11 @@ function opsReputationDiagnosis(s) {
   };
 }
 
+function opsReceipt(amount, redeemed) {
+  if (redeemed && !amount) return "核销";
+  return (redeemed ? "核销 " : "") + "+" + K(amount);
+}
+
 function opsSettleTicket(s, lot, ticket, cap) {
   const ops = s.ops,
     today = ops?.today;
@@ -1027,6 +1032,7 @@ function opsSettleTicket(s, lot, ticket, cap) {
   if (orderStar >= 4.35 && rand() < 0.16) ops.regulars = Math.min(600, ops.regulars + 1);
   else if (orderStar < 3.0 && ops.regulars > 0 && rand() < 0.25) ops.regulars--;
 
+  let comment = "";
   const revChance = orderStar < 3.6 ? 0.34 : ops.reviews.length < 3 ? 0.45 : 0.16;
   if (rand() < revChance) {
     const authors = ["街坊林姐", "早八阿明", "巷口老周", "写字楼小莉", "宝妈晴晴", "附近小陈", "爱逛吃的阿杰", "加班小吴", "下班小唐", "邻居晓雯"];
@@ -1115,6 +1121,21 @@ function opsSettleTicket(s, lot, ticket, cap) {
             "路过进来尝了" + dn + "，整体挺满意，街坊小店挺实在。",
           ]);
     }
+    // 只让写过评价的堂食客人在用餐时说一句，不额外抽签或写第二条评价。
+    if (ch === 0) {
+      if (tag === "出餐慢") comment = "排了好久啊";
+      else if (tag === "价格偏贵") comment = "有点贵呀";
+      else if (tag === "食材不鲜") comment = consumed.usedSoon ? "好像不太新鲜" : "味道有点淡";
+      else if (tag === "服务环境") comment = frontMask < 3 ? "招呼得有点慢" : "店里有点空";
+      else if (roundedStars >= 4.5) {
+        const praise = [];
+        if (qualityScore >= 4.4) praise.push(isDrink ? "真好喝！" : "这味道真不错！");
+        if (valueScore >= 4.5) praise.push("挺划算的");
+        if (envScore >= 4.3) praise.push("坐着真舒服");
+        if (speedScore >= 4.5 && frontMask === 3) praise.push("招呼得真快");
+        comment = praise.length ? praise[(ticket.id || 0) % praise.length] : "下次还来！";
+      }
+    }
     opsAddReview(ops, s, {
       stars: roundedStars,
       channel: E8[ch],
@@ -1124,26 +1145,6 @@ function opsSettleTicket(s, lot, ticket, cap) {
       isRegular,
       text,
     });
-  }
-
-  let floatText;
-  if (redeemed && netIn <= 0) floatText = "核销";
-  else if (redeemed) floatText = "核销 +¥" + Math.round(netIn);
-  else if (banquet) floatText = "酒席 "+ticket.partySize+" 位 +¥"+Math.round(netIn);
-  else if (buffet) floatText = "自助 "+ticket.partySize+" 位 +¥"+Math.round(netIn);
-  else if (ch === 2) floatText = "外卖 +¥" + Math.round(netIn);
-  else if (ticket.orderMode === "qr") {
-    floatText = hasSeasoning
-      ? "" + (servedCount > 1 ? servedCount + "菜" : "锅底") + "+小料 +¥" + Math.round(netIn)
-      : servedCount >= 2
-        ? "扫码 " + servedCount + "菜 +¥" + Math.round(netIn)
-        : "扫码 +¥" + Math.round(netIn);
-  } else {
-    floatText = hasSeasoning
-      ? "" + (servedCount > 1 ? servedCount + "菜" : "锅底") + "+小料 +¥" + Math.round(netIn)
-      : servedCount >= 2
-        ? servedCount + "菜 +¥" + Math.round(netIn)
-        : "+¥" + Math.round(netIn);
   }
 
   return {
@@ -1156,7 +1157,8 @@ function opsSettleTicket(s, lot, ticket, cap) {
     servedCount,
     hasSeasoning,
     mood: orderStar >= 4.2 ? "happy" : orderStar < 3.3 ? "bad" : "ok",
-    text: floatText,
+    comment,
+    text: opsReceipt(netIn, redeemed),
     dish: B0(dish),
   };
 }

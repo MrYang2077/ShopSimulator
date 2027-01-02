@@ -22,6 +22,44 @@ for (const file of assets) {
 }
 
 function test() {
+  // 同一位置的叫号、催促、缺货和号牌不能叠字，拥挤时隐去店长和普通收入。
+  {
+    assert.equal(opsReceipt(0,true),"核销");
+    assert.equal(opsReceipt(8.5,true),"核销 +¥8.5");
+    const live = new OpsLive({}), at = [100,300];
+    const cam = {pixel:pt=>pt, people:[{worker:{id:0},x:100,y:320,h:20}],
+      rect:{top:0,left:0,width:432,height:740}, noticeArea:{top:138,left:0,width:432,height:436}};
+    const g = {measureText:text=>({width:text.length*10})};
+    const notices = () => placeOpsNotices(g,cam,{},opsNotices(cam,{},I8(),{phase:"open",faults:[]},live));
+    live.visitQueue = ["A01","B03","C04"].map((label,i)=>({waiter:{pt:at,label,impatient:i===1}}));
+    live.actors = [5,9].map(effort=>({pt:[240,300],waitingInLine:true,ticket:{patience:{warn:4,limit:10,effort}}}));
+    live.spawnFloat(at,"+¥12","cash");
+    live.spawnFloat(at,"+¥18","cash");
+    assert.deepEqual(live.floats.map(f=>f.text),["+¥18"]);
+    live.spawnFloat(at,"B02 请入座","call");
+    for(let i=0;i<3;i++)live.spawnFloat(at,"整桌备料不足","warn");
+    assert.equal(live.floats.length,3);
+    const shown=notices();
+    assert.deepEqual(shown.map(f=>f.tone),["late","warn","call","wait"]);
+    assert.equal(shown[0].text,"A01 · 共3组");
+    assert.equal(shown[3].text,"快等不及了");
+    shown.forEach((a,i)=>shown.slice(i+1).forEach(b=>{
+      assert(Math.abs(a.x-b.x)>=(a.width+b.width)/2 || Math.abs(a.y-b.y)>=25);
+    }));
+    live.reset();
+    const guest={meal:true, seated:true, pt:[210,280], chair:{index:7},ev:{comment:"挺划算的"}};
+    live.mealComment(guest,I8());
+    assert.equal(live.floats.length,0);
+    live.noticeTime=1700;
+    live.mealComment(guest,I8());
+    live.mealComment({...guest,commented:false},I8());
+    assert.deepEqual(live.floats.map(f=>f.text),["挺划算的"]);
+    cam.heads=[{x:210,y:266,radius:10}];
+    assert(notices().find(f=>f.tone==="comment").y<250);
+    live.noticeTime=12000;
+    live.mealComment(guest,I8());
+    assert(!notices().some(f=>f.tone==="comment"));
+  }
   // 独立声音偏好、跨地图切换和三倍速节流不依赖音频设备。
   {
     const slots = {}, heard = [], active = new Set();
@@ -170,6 +208,7 @@ function test() {
       if(a.state==="boiling")boiled=true;
     }
     assert(boiled&&a.exiting);
+    assert.deepEqual(live.floats.map(f=>f.text), ["+¥157"]);
     assert.equal(visits.size,4);
     assert.equal(new Set(visits.values()).size,3);
     assert.equal(live.settleActor(s,plan,a),null);
@@ -297,6 +336,7 @@ function test() {
     const stages=new Set();
     for(let ts=1000;ts<110000;ts+=100){
       live.tick(ts);
+      assert(live.floats.every(f=>!/第[0-9]+[批轮]/.test(f.text)));
       const booked=new Set();
       for(const a of live.actors)if(a.chair&&!a.exiting){
         stages.add(a.state);
@@ -804,7 +844,7 @@ function test() {
   scene.peds.push({x: 1, y: 4, dir: 1, spd: 1});
   scene.spawnActors(actorShape, layout, scene.flow, [{type:"customer", channel:1, recipeKind:0}]);
   solo.ops.speed = 0;
-  const snapshot = () => JSON.stringify([scene.peds,scene.actors,scene.crew,scene.clock,scene.floats,solo.time]);
+  const snapshot = () => JSON.stringify([scene.peds,scene.actors,scene.crew,scene.clock,scene.noticeTime,scene.floats,solo.time]);
   const paused = snapshot();
   scene.tick(5000); scene.tick(7000);
   assert.equal(snapshot(),paused);
@@ -1011,16 +1051,24 @@ function test() {
   assert.equal(unspawnedDlv.length, 0);
   assert.equal(dlvScene.actors.length, 1, "3 delivery orders should bundle onto 1 single rider");
   assert.equal(dlvScene.actors[0].tickets.length, 3);
+  const riderSign = () => opsNotices({pixel:pt=>pt,people:[]},T3(lot),dlvState.room.built,dlvState.ops,dlvScene)
+    .find(sign=>sign.tone==="rider")?.text;
+  assert.equal(riderSign(), undefined);
+  let bundledSign = false;
   // Before rider finishes pickup, cash & deliveryOrders MUST remain 0!
   assert.equal(dlvState.ops.today.deliveryOrders, 0);
   assert.equal(dlvState.cash, dlvCash0, "delivery cash must NOT settle before rider picks up orders");
   for (let step = 0; step < 900 && !dlvScene.actors[0]?.settled && dlvScene.actors.length; step++) {
     dlvScene.moveVisitors(50);
     dlvScene.runService(dlvState, dlvState.room.built, 50);
+    if (riderSign()==="取3单") bundledSign = true;
   }
   assert.equal(dlvState.ops.today.deliveryOrders, 3, "all 3 bundled delivery orders should settle when rider picks up");
   assert(dlvState.cash > dlvCash0, "cash should rise once rider picks up bundled orders");
-  assert.match(dlvScene.floats.at(-1)?.text || "", /取3单/, "rider float should show bundled count");
+  assert(bundledSign);
+  assert.equal(riderSign(), undefined);
+  assert.equal(dlvScene.floats.length, 1);
+  assert.equal(dlvScene.floats[0].text, "+" + K(dlvState.ops.today.deliveryNet), "拼单收款只报合计净额");
   assert.equal(dlvState.ops.today.pendingTickets.length, 0);
 
   // 3c2. Strict zero-ghost-settlement invariant at 3x peak rush: EVERY settled order during live tick MUST come from a physical actor at the counter/pickup!
@@ -1195,7 +1243,13 @@ function test() {
   const reviewState = afternoon(1 << 14);
   const slowTicket = F4(sampleTicket);
   Object.assign(opsPatience(reviewState, slowTicket), { minutes: 8, limit: 12 });
-  assert(opsSettleTicket(reviewState,lot,slowTicket,cap).ok);
+  const takeout = opsSettleTicket(reviewState,lot,slowTicket,cap);
+  assert(takeout.ok && !takeout.comment);
+  const inShop = afternoon(1 << 14);
+  const slowDiner = {...slowTicket, ch:0, seed:3, presale:false};
+  const poor = opsSettleTicket(inShop,lot,slowDiner,cap);
+  assert.equal(poor.comment, "排了好久啊");
+  assert.equal(inShop.ops.reviews[0].tag, "出餐慢");
   assert(reviewState.ops.today.speedSum < 2);
   // The same lunch rush should have more walkaways when the owner works alone.
   const runRush = headcount => {
@@ -1368,7 +1422,8 @@ function test() {
       partySize: 4, orderMode: "qr", presale: false, dineMin: hotpotMin, appeal: 65, frontMask: 3, seed: 701,
     };
     const hpRes = opsSettleTicket(hpState, lot, hpTicket, hpCap);
-    assert(hpRes.ok && /小料/.test(hpRes.text), "hotpot float should mention 小料, got " + hpRes.text);
+    assert(hpRes.ok && hpRes.hasSeasoning);
+    assert.equal(hpRes.text, "+" + K(hpRes.amount), "小料仍计入收入，收款只展示实收");
     assert.equal(hpState.ops.today.dineDiners, 4);
     assert.equal(hpState.ops.today.qrOrders, 1);
     assert.equal(hpState.ops.today.addonRev, 24);

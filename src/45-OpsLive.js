@@ -114,6 +114,8 @@ var OpsLive = class {
     this.p = p;
     this.crew = [];
     this.clock = 0;
+    this.noticeTime = 0;
+    this.nextComment = 0;
     this.lastTs = 0;
     this.simAcc = 0;
     this.actors = [];
@@ -128,6 +130,8 @@ var OpsLive = class {
     this.crewKey = null;
     this.state = null;
     this.clock = 0;
+    this.noticeTime = 0;
+    this.nextComment = 0;
     this.pedBudget = 0;
     this.nextPed = 0;
     this.routeKey = null;
@@ -140,15 +144,23 @@ var OpsLive = class {
     this.simAcc = 0;
     this.lastTs = 0;
   }
-  spawnFloat(pt, text, tone = "ok") {
-    this.floats.push({
-      pt: [pt[0], pt[1]],
-      text,
-      tone,
-      born: this.clock,
-      ttl: 2200 * (this.animScale || 1),
-    });
+  spawnFloat(pt, text, tone) {
+    // 连续结账只留最近的实收数，同一条缺货提示不反复刷屏。
+    const ttl = tone === "cash" ? 1150 : 2200;
+    if (tone === "warn" && this.floats.some(fl => fl.text === text &&
+        this.noticeTime - fl.born < ttl && opsDist(fl.pt, pt) < 2)) return;
+    if (tone === "cash" || tone === "call") this.floats = this.floats.filter(fl => fl.tone !== tone);
+    this.floats.push({ pt: pt.slice(), text, tone, born: this.noticeTime, ttl });
     if (this.floats.length > 16) this.floats.shift();
+  }
+  mealComment(a, layout) {
+    if (!a.meal || !a.seated || !a.chair || !a.ev.comment || a.commented) return;
+    if (a.mealSince == null) a.mealSince = this.noticeTime;
+    if (this.noticeTime - a.mealSince < 1600) return;
+    a.commented = true;
+    if (this.noticeTime < this.nextComment) return;
+    this.nextComment = this.noticeTime + 9000;
+    this.spawnFloat(opsSeatPosition(a, layout), a.ev.comment, "comment");
   }
   settleActor(s, layout, a) {
     const tickets = a?.tickets?.length ? a.tickets : a?.ticket ? [a.ticket] : [];
@@ -157,8 +169,7 @@ var OpsLive = class {
     let okCount = 0,
       totalNet = 0,
       lastRes = null,
-      anyRedeemed = false,
-      anyBad = false;
+      anyRedeemed = false;
     for (const tk of tickets) {
       const res = opsSettlePendingTicket(s, this.p.lot, tk.id, layout);
       if (!res) continue;
@@ -167,19 +178,11 @@ var OpsLive = class {
         okCount++;
         totalNet = A3(totalNet + (res.amount || 0));
         if (res.redeemed) anyRedeemed = true;
-        if (res.mood === "bad") anyBad = true;
       }
     }
     if (!lastRes) return null;
     if (okCount) this.p.audio?.cue(a.qr ? "qr" : "cash", .28, 2400, "effects", "sale");
-    const isRider = a.kind === "rider";
-    const text = isRider
-      ? okCount > 1
-        ? "取" + okCount + "单 +¥" + Math.round(totalNet)
-        : okCount === 1
-          ? "外卖 +¥" + Math.round(totalNet)
-          : lastRes.text || "售罄"
-      : lastRes.text;
+    const text = okCount ? opsReceipt(totalNet, anyRedeemed) : lastRes.text || "售罄";
     const summary = {
       ...lastRes,
       ok: okCount > 0,
@@ -189,7 +192,8 @@ var OpsLive = class {
     };
     a.ev = { ...a.ev, ...summary };
     if (text) {
-      this.spawnFloat(a.pt, text, okCount <= 0 || anyBad ? "warn" : anyRedeemed ? "info" : "ok");
+      const pt = a.seated && a.chair ? opsSeatPosition(a, layout) : a.pt;
+      this.spawnFloat(pt, text, !okCount ? "warn" : anyRedeemed ? "redeem" : "cash");
     }
     this.p.dirty = true;
     return summary;
@@ -376,7 +380,7 @@ var OpsLive = class {
         }
         if(ev.ticket?.queueNo && this.p.s.ops.numbering!==false) {
           this.p.s.ops.today.lastCalled=ev.ticket.queueNo;
-          this.spawnFloat(pt,ev.ticket.queueNo+" · 请入座","ok");
+          this.spawnFloat(pt, ev.ticket.queueNo + " 请入座", "call");
           this.p.audio?.cue("arrive",.32,1200);
         }
       }
@@ -739,7 +743,7 @@ var OpsLive = class {
           const res = this.settleActor(this.p.s, room.built || room.draft, a);
           if (res && !res.ok) soldOut = true;
         } else if (!hasTickets && a.ev.text) {
-          this.spawnFloat(a.pt, a.ev.text, lost || a.ev.mood === "bad" ? "warn" : a.ev.redeemed ? "info" : "ok");
+          this.spawnFloat(a.pt, a.ev.text, lost ? "warn" : a.ev.redeemed ? "redeem" : "cash");
         }
         a.state = "leave";
         let eatMs = 650;
@@ -756,8 +760,6 @@ var OpsLive = class {
         }
         if (a.courses && a.chair && !soldOut) {
           a.servedCourse=a.course;
-          const batch=a.courses[a.course];
-          this.spawnFloat(a.chair.table,"第"+(a.course+1)+"批 · "+batch.name,"info");
           a.state=a.course+1<a.courses.length ? "nextCourse" : "leave";
           eatMs/=a.courses.length;
         }
@@ -784,7 +786,7 @@ var OpsLive = class {
           const res = this.settleActor(this.p.s, room.built || room.draft, a);
           if (res && !res.ok) soldOut = true;
         } else if (!hasTickets && a.ev.text) {
-          this.spawnFloat(a.pt, a.ev.text, "ok");
+          this.spawnFloat(a.pt, a.ev.text, a.ev.redeemed ? "redeem" : "cash");
         }
         if (soldOut) {
           a.state = "leave";
@@ -827,7 +829,6 @@ var OpsLive = class {
       if(!a.exiting&&a.state==="selfPickup"&&a.seg===a.pickupIndex){
         a.facing=opsVector(a.pt,a.pickup.at);
         a.state="toTable"; a.carry=true; a.wait=1350;
-        this.spawnFloat(a.pt,"第"+(a.round+1)+"轮 · "+a.rounds[a.round],"info");
         this.p.audio?.cue("dishes",.16,9000,"ambience");
         continue;
       }
@@ -918,7 +919,7 @@ var OpsLive = class {
 
     const minPerSec = ops.speed >= 3 ? 4.5 : ops.speed === 2 ? 2 : 0.8;
     const animScale = ops.phase === "open" ? minPerSec / 0.8 : 1;
-    this.animScale = animScale;
+    this.noticeTime += dt;
     const elapsed = dt * animScale;
     this.clock += elapsed;
     if (!this.flow) this.flow = l7(shape, layout, kinds, true);
@@ -1029,7 +1030,8 @@ var OpsLive = class {
       this.runService(s, layout, slice);
       for (const c of this.crew) opsPose(c, slice);
     }
-    this.floats = this.floats.filter(fl => this.clock - fl.born < fl.ttl);
+    this.floats = this.floats.filter(fl => this.noticeTime - fl.born < fl.ttl);
+    for (const a of this.actors) this.mealComment(a, layout);
 
     // 实时同步真实在座人数与真实排队人数到营运中心，绝不虚报排队或满座。
     if (ops.phase === "open" && ops.today) {
@@ -1107,75 +1109,128 @@ var OpsLive = class {
   }
 };
 
-function drawOpsOverlayInScene(g, cam, shape, layout, s, live, now) {
-  const ops = s?.ops;
-  if (!ops?.active || !live) return;
-  const { pixel } = cam, { rect } = shopArt(g);
-  if (ops.phase==="open" && shape.level!==2) drawQueueLabels(g,cam,live);
-  // Equipment fault badges
-  if (ops.faults.length) {
-    for (const fault of ops.faults) {
-      const pc = layout.pieces.find((p) => p.id === fault.id);
-      if (!pc||!onStorey(shape,pc.x)) continue;
-      const [x, y] = pixel([pc.x, pc.y], 1.45);
-      const pulse = 1 + Math.sin(now / 180) * 0.08;
-      g.save();
-      g.translate(x, y);
-      g.scale(pulse, pulse);
-      rect(-30, -12, 60, 22, "#c63e29", 9, "#fff4d9", 1.5);
-      g.fillStyle = "white";
-      g.font = 'bold 11px "Microsoft YaHei",sans-serif';
-      g.textAlign = "center";
-      g.textBaseline = "middle";
-      g.fillText("设备故障", 0, -1);
-      g.restore();
+// 收银和短评使用独立的显示时钟。布局只读取实时人物，不改变订单、队列或存档。
+function opsNotices(cam, shape, layout, ops, live) {
+  const signs = [];
+  const add = (pt, text, tone, age = 0) => {
+    if (onStorey(shape, pt[0])) {
+      const [x, y] = cam.pixel(pt, 1.55);
+      signs.push({ x, y, text, tone, age });
+    }
+  };
+  for (const fault of ops.faults) {
+    const pc = layout.pieces.find(p => p.id === fault.id);
+    if (pc) add([pc.x, pc.y], "设备故障", "fault");
+  }
+  if (ops.phase === "open") {
+    const sign = shape.level !== 2 && frontQueueSign(live);
+    if (sign) add(sign.pt, sign.text, sign.tone);
+    const recent = live.floats.slice().reverse();
+    function addFloats(tone) {
+      for (const fl of recent) {
+        if (fl.tone !== tone || !onStorey(shape, fl.pt[0])) continue;
+        const age = ((live.noticeTime || 0) - fl.born) / fl.ttl;
+        if (age < 1) add(fl.pt, fl.text, tone, age);
+      }
+    }
+    addFloats("warn");
+    addFloats("call");
+    let urgent, ratio = 0, rider;
+    for (const a of live.actors) {
+      if (a.outside || a.exiting || a.settled || !onStorey(shape, a.pt[0]) || (shape.level === 2 && a.streetNormal)) continue;
+      if (a.kind === "rider") {
+        if (a.seg >= a.serviceIndex && a.tickets?.length > 1) rider = a;
+        continue;
+      }
+      const q = a.ticket?.patience;
+      if (q && q.effort >= q.warn && q.effort / q.limit > ratio &&
+          (a.waitingInLine || ["pay", "cook", "collect"].includes(a.state)) &&
+          !live.crew.some(c => c.job?.actor === a)) {
+        urgent = a;
+        ratio = q.effort / q.limit;
+      }
+    }
+    if (urgent) add(urgent.pt, ratio >= .76 ? "快等不及了" : "还要多久？", "wait");
+    addFloats("redeem");
+    addFloats("cash");
+    addFloats("comment");
+    if (rider) add(rider.pt, "取" + rider.tickets.length + "单", "rider");
+  }
+  const boss = cam.people.find(p => !p.worker.id);
+  if (boss) signs.push({x:boss.x, y:boss.y-boss.h, text:"店长", tone:"boss", age:0});
+  return signs;
+}
+
+// 号牌、故障与店长共用同一组占位。保留工具栏和楼层按钮，优先提示需要处理的事。
+function placeOpsNotices(g, cam, shape, signs) {
+  const area = cam.noticeArea || cam.rect;
+  const left = area.left + 3, right = area.left + area.width - 3;
+  const top = area.top, bottom = top + area.height;
+  const placed = [], shown = new Set();
+  let count = 0;
+  for (const sign of signs) {
+    const {x:px, y:py, tone, text, age} = sign;
+    const fixed = ["queue","late","fault","boss"].includes(tone);
+    if (!fixed && (count >= 3 || shown.has(tone))) continue;
+    if (px < area.left || px > right+3 || py < top || py > bottom+28) continue;
+    const width = Math.min(146, Math.ceil(g.measureText(text).width) + (tone === "boss" ? 10 : 16));
+    const x = t4(px, left + width/2, right - width/2);
+    const lift = tone === "cash" ? 10 * age : 0;
+    const base = t4(py - 14 - lift, top + 11, bottom - 14);
+    let fallback;
+    for (const dy of (tone === "boss" ? [0] : [0, -26, -52])) {
+      const y = base + dy;
+      if (y < top+11 || (cam.noticeArea && (
+        (cam.rect.height >= 740 && x+width/2 >= 380 && y < 234) ||
+        (shape.landing && x-width/2 <= 62 && y < 250)))) continue;
+      if (placed.some(p => Math.abs(p.x-x) < (p.width+width)/2+3 && Math.abs(p.y-y) < 25)) continue;
+      const slot = {...sign, x, y, width, tip: px};
+      if (cam.heads?.some(h => Math.abs(h.x-x) < width/2+h.radius && Math.abs(h.y-y) < 10+h.radius)) {
+        // 满店时，紧急消息和号牌仍保留最近的无重叠位置。
+        if (!fallback && ["queue","late","fault","warn","call","wait"].includes(tone)) fallback = slot;
+        continue;
+      }
+      fallback = slot;
+      break;
+    }
+    if (fallback) {
+      placed.push(fallback);
+      if (!fixed) count++;
+      shown.add(tone);
     }
   }
-  if(ops.phase!=="open")return;
-  // 用带小尾角的纸签，较新消息优先。挤在同一处时上移或省略旧消息。
-  const occupied=[];
-  const {poly,line,dot}=shopArt(g);
-  function bubble(pt,text,tone,age=0) {
-    if(!onStorey(shape,pt[0]))return;
-    const [px,py]=pixel(pt,1.56+age*.5), bounds=cam.rect;
-    if(px<bounds.left||px>bounds.left+bounds.width)return;
-    const [color,paper]=tone==="warn"?["#ab432e","#ffecda"]:
-      tone==="info"?["#435f82","#f4f8ff"]:tone==="rider"?["#98501b","#fff2c7"]:["#236352","#fffbea"];
-    g.save();
-    g.font='bold 11px "Microsoft YaHei",sans-serif';
-    g.textAlign="center";g.textBaseline="middle";
-    const width=Math.min(156,Math.ceil(g.measureText(text).width)+29);
-    const x=t4(px,bounds.left+width/2+3,bounds.left+bounds.width-width/2-3);
-    let y=py-10;
-    while(occupied.some(t=>Math.abs(t.x-x)<(t.width+width)/2+3 && Math.abs(t.y-y)<25)) y-=26;
-    if(y<bounds.top+11 || y<py-66){g.restore();return;}
-    occupied.push({x,y,width});
-    g.globalAlpha=t4((1-age)*3,0,1);
-    const left=x-width/2, tip=t4(px,left+10,left+width-10);
-    rect(left,y-8,width,21,"#49251138",8);
-    rect(left,y-11,width,21,paper,8,color,1.15);
-    poly([[tip-4,y+9],[tip,y+14],[tip+4,y+9]],paper);
-    line([[tip-4,y+10],[tip,y+14],[tip+4,y+10]],color,1.1);
-    const bx=left+11;
-    dot(bx,y,5,color);
-    if(tone==="ok")line([[bx-2.7,y],[bx-.7,y+2],[bx+2.6,y-2]],paper,1.35);
-    else if(tone==="warn"){
-      line([[bx,y-3],[bx,y+.5]],paper,1.35);dot(bx,y+2.5,.8,paper);
-    }else line([[bx-2.5,y],[bx+2.5,y]],paper,1.4);
-    g.fillStyle=color;
-    g.fillText(text,x+6,y+.3,width-25);
-    g.restore();
+  return placed;
+}
+
+const opsNoticeColors = {
+  fault:["#a73721","#fff7e3"], late:["#a73721","#fff7e3"],
+  queue:["#205e53","#fff8de"], boss:["#644131e8","#fff8de"],
+  warn:["#ffeddd","#9f341d"], wait:["#ffeddd","#9f341d"],
+  call:["#e7f8e8","#196453"], cash:["#21634e","#fffbdc"],
+  redeem:["#375e84","#f6fbff"], rider:["#fff0c2","#804217"],
+  comment:["#fff9ec","#65422c"],
+};
+function drawOpsOverlayInScene(g, cam, shape, layout, s, live) {
+  if (!s.ops?.active) return;
+  const signs = opsNotices(cam, shape, layout, s.ops, live);
+  const {rect, poly} = shopArt(g);
+  g.save();
+  g.font = 'bold 11px "Microsoft YaHei", sans-serif';
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  for (const {x,y,width,tip,tone,text,age} of placeOpsNotices(g, cam, shape, signs)) {
+    const [paper, ink] = opsNoticeColors[tone];
+    g.globalAlpha = t4((1-age)*4, 0, 1);
+    const h = tone === "boss" ? 8 : 9;
+    rect(x-width/2, y-h+2, width, 2*h, "#49251133", h);
+    rect(x-width/2, y-h, width, 2*h, paper, h, ink, 1);
+    if (["comment","wait","warn","call"].includes(tone)) {
+      const tx = t4(tip, x-width/2+10, x+width/2-10);
+      poly([[tx-4,y+h],[tx,y+h+4],[tx+4,y+h]],ink);
+      poly([[tx-4,y+h-1],[tx,y+h+2.5],[tx+4,y+h-1]],paper);
+    }
+    g.fillStyle = ink;
+    g.fillText(text, x, y+.5, width-8);
   }
-  for(const fl of live.floats.slice().reverse())
-    bubble(fl.pt,fl.text,fl.tone,t4((now-fl.born)/fl.ttl,0,1));
-  for(const a of live.actors){
-    if(a.outside || a.exiting || a.settled || (shape.level===2 && a.streetNormal))continue;
-    const q=a.ticket?.patience;
-    if(a.state==="qr")bubble(a.pt,"扫码点单","info");
-    else if(a.kind==="rider" && a.tickets?.length && a.seg>=a.insideStart)
-      bubble(a.pt,a.tickets.length>1?"取"+a.tickets.length+"单":"等取餐","rider");
-    else if(q && q.effort>=q.warn && (a.waitingInLine || ["pay","cook","collect"].includes(a.state))
-        && !live.crew.some(c=>c.job?.actor===a))
-      bubble(a.pt,q.effort>=.76*q.limit?"快等不及了":"还要多久？","warn");
-  }
+  g.restore();
 }

@@ -312,22 +312,26 @@ function openShopScene(page) {
     const absent = new Set(
       operating ? s.ops.market.tempLeave.filter((x) => x.day === s.ops.day).map((x) => x.memberId) : [],
     );
+    const tasks = { cash: "收银", make: "制作", collect: "出餐", serve: "上菜" };
     p.popup(
       "在店人员 · 周" + we[today] + " " + f1(s.time),
       all
         .map(
-          (w) =>
-            (w.id ? w.name + " · " + dutyName(s, w) : "店长") +
+          (w) => {
+            const job = p.opsLive?.crew.find(c => c.worker.id === w.id)?.job;
+            const duty = operating && s.ops.phase === "open" && job ? tasks[job.action] : "";
+            return (w.id ? w.name + " · " + dutyName(s, w) : "店长") +
             "　" +
             (!w.id
-              ? (onDuty.includes(w) ? "在店 · 当班" : "在店 · 休息")
+              ? (onDuty.includes(w) ? "在店 · " + (duty || "当班") : "在店 · 休息")
               : !X5(w, s.time)
                 ? A1(w.at) + " 到岗"
                 : absent.has(w.id)
                   ? "请假"
                   : onDuty.includes(w)
-                    ? "当班"
-                    : "休息"),
+                    ? duty || "当班"
+                    : "休息");
+          },
         )
         .join("\n"),
       ...(opened
@@ -375,6 +379,7 @@ function openShopScene(page) {
       zone = frame;
     const cam = storeyCamera(level, zone, view, 10);
     cam.rect = scene;
+    cam.noticeArea = zone;
     const liveCtrl = operating ? (p.opsLive || (p.opsLive = new OpsLive(p))) : null;
     renderShop(g, cam, level, layout, { cache, staff, district, liveActors: liveCtrl, s });
     g.lineJoin = g.lineCap = "round";
@@ -396,21 +401,11 @@ function openShopScene(page) {
       label(title, x + w / 2, y + h / 2 + 1, size, fg, w - 6);
       hit(x, y, w, h, cb);
     };
-    for (const { x, y, h, worker, action } of cam.people) {
-      const task = {cash: "收银", make: "制作", collect: "出餐", serve: "上菜"}[action];
-      if ((!worker.id || task) && y - h > 125 && y - h < H - 156) {
-        const v = y - h - 13;
-        const width = !worker.id && task ? 76 : 40;
-        rect(x - width/2, v - 10, width, 19, task ? "#276954ed" : "#644131db", 8, "#fff3d9", 1);
-        poly(
-          [
-            [x - 4, v + 9],
-            [x + 4, v + 9],
-            [x, v + 13],
-          ],
-          task ? "#276954" : "#644131",
-        );
-        label(worker.id ? task : task ? "店长 · " + task : "店长", x, v, 12, "#fff8d8");
+    for (const { x, y, h, worker } of cam.people) {
+      // 正式营业交由店景统一排版。筹备阶段仍标出店长。
+      if (!operating && !worker.id && y - h > 152 && y - h < H - 156) {
+        rect(x - 20, y - h - 23, 40, 19, "#644131db", 8, "#fff3d9", 1);
+        label("店长", x, y - h - 13, 12, "#fff8d8");
       }
       hit(x - Math.max(h * 0.34, 15), y - h - 21, Math.max(h * 0.68, 30), h + 24, crew);
     }

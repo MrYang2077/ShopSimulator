@@ -456,6 +456,8 @@ function shopFigure(g, cam, person, time) {
   const sitRatio = person.sit ?? (seated ? 1 : 0);
   const base = (person.tallSeat ? 0.13 : -0.055) * sitRatio + bounce;
   const head = base + 1.016;
+  if (cam.heads && person.kind !== "ped" && !(person.alpha < .4))
+    cam.heads.push({ x, y: y-head*cam.up*m, radius: m*.31 });
   for (const k of [-1,1]) {
     const swing = k * stride;
     if (!sitting) {
@@ -580,6 +582,7 @@ function renderShop(g, cam, shape, layout, opt = {}) {
   g.lineCap = "round";
   g.lineJoin = "round";
   const live = opt.liveActors, now = live?.clock ?? Date.now();
+  if (live) cam.heads = [];
   const sidewalkZ = (pt) => {
     if (z5(shape.poly, pt[0], pt[1])) return 0;
     const dOut = shape.doors?.length
@@ -867,6 +870,6 @@ function renderShop(g, cam, shape, layout, opt = {}) {
   street(false);
   if (opt.fitMarks) drawFitStands(g,cam,shape,...opt.fitMarks);
   if (opt.liveActors && opt.s && typeof drawOpsOverlayInScene === "function")
-    drawOpsOverlayInScene(g, cam, shape, layout, opt.s, opt.liveActors, now);
+    drawOpsOverlayInScene(g, cam, shape, layout, opt.s, opt.liveActors);
   g.restore();
 }

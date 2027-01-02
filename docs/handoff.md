@@ -16,6 +16,8 @@
 - 42 的 roomCatalog 收录四种带门桌椅的整间包厢，旧 setPrivate 仍是六席。18 的 T8 按实际边缘吸附，l7 以任一可达门口作为全桌站位。20 的红叉取消试摆，重做确认后把全店空草图写入撤销历史，保留 built 和 original。
 - 55 处理门口代表、号码与营业中心开关。ops.numbering 缺省开启，待结单记录 waitingOutside、queueNo 和 patience，日序号在 today.nextQueueNo。45 按到店顺序尝试匹配同桌空位，未结单不提前扣料。31 的设置入口复用本机三档与 53 的音量设置。
 
+- 营业气泡统一由 45 的 opsNotices、placeOpsNotices 筛选和排版。37 提供人物头部坐标，38 提供场景范围和点击人员的工作状态，55 的 frontQueueSign 汇总门口候位。43 的 opsReceipt 只显示实收与核销，堂食短评复用本单评价结果。45 的 noticeTime 按未暂停的显示时间推进，临时提示不入档，不能依靠气泡触发结算。
+
 ## 选址与营业客流
 
 1. 08 的 it 传递 w3 的八类客群。43 的 opsMarketFit 按实际可售品类、gn、消费水平和价格估算匹配度。铺前分组已有天气修正。

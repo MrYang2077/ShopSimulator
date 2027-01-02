@@ -1158,3 +1158,17 @@ node scripts/project.cjs 记录 "<改动和原因>" "<验证结果、存档影�
   - 更新 tests/shop-catalog.cjs
   - 更新 tests/shop-ops.cjs
   - 更新 tests/shop-scene.cjs
+
+### 2027-01-02 12:37:36（北京时间） · 精简营业气泡，统一避让并加入堂食短评
+
+- 去除自助轮次、酒席批次、扫码和员工工序气泡，收款只提示实收与核销。门口合并号牌，骑手仅在取餐点提示拼单，点人物查分工。统一避让并限制临时提示，按实际评价低频显示堂食短评，不改变订单、评分和存档结构。补充金额、取餐、催促、遮挡、短评和暂停回归。隔离 Chromium 实测火锅四轮与酒席四批正常、旋转视角和拥挤布局。未验证抖音真机。
+- 已构建网页与 Play.ts，生成演示，五组 Node 回归通过，已检查 dist 下五个试玩文件。
+- 与上次记录相比有 8 个文件变化，详见下方。
+  - 更新 docs/guide.md
+  - 更新 docs/handoff.md
+  - 更新 src/37-ShopScene.js
+  - 更新 src/38-ShopHome.js
+  - 更新 src/43-OpsModel.js
+  - 更新 src/45-OpsLive.js
+  - 更新 src/55-FrontQueue.js
+  - 更新 tests/shop-ops.cjs
