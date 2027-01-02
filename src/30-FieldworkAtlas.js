@@ -2445,12 +2445,14 @@ function o9(t, n, e, o) {
   }
   for (let F of t.cityData.strips) {
     let [I, A] = u([F.cx, F.cy]);
-    if (I < -160 * s || I > 432 + 160 * s || A < -160 * s || A > a + 160 * s) continue;
+    if (!mall && (I < -160 * s || I > 432 + 160 * s || A < -160 * s || A > a + 160 * s)) continue;
     let j = (Y, U) => u(Z5(F, Y, U)),
       N = F.gap,
       W = F.start,
       H = -1;
-    if ((i.save(), i.translate(F.cx, F.cy), i.rotate(F.a), F.sid === 0 && e.city < 3)) {
+    i.save();
+    if(!mall){i.translate(F.cx,F.cy);i.rotate(F.a);}
+    if (F.sid === 0 && e.city < 3) {
       let Y = F.city % 3;
       if (Y === 0) {
         (i.save(), i.translate(-35, -55));
@@ -2537,7 +2539,7 @@ function o9(t, n, e, o) {
         T(...j(28, -N - 20), ["教学楼", "听雨园", "展览厅"][Y], 13, "#624333", !1, E(F.a));
     }
     if (
-      s >= 1.3 &&
+      !mall && s >= 1.3 &&
       (F.pair < 0 || F.sid < F.pair) &&
       F.shops.length > 1 &&
       !F.shops.some((Y) => Y.corner) &&
@@ -2547,9 +2549,16 @@ function o9(t, n, e, o) {
         b(W - 1.8, -0.2, -2 * W + 3.6, 0.4, "#fff6e5"));
       for (let Y = W - 1.6; Y < -W + 2; Y += 2.15) b(Y, -0.56, 0.38, 1.1, "#776853");
     }
-    if (F.estate && s > 1.25) for (let Y of F.shops) b(Y.left, N + Y.rear, Y.width, 1, "#6ba489");
+    if (!mall && F.estate && s > 1.25) for (let Y of F.shops) b(Y.left, N + Y.rear, Y.width, 1, "#6ba489");
     for (let Y of F.shops) {
       if (Y.mall) continue;
+      if(Y.streetMatrix){
+        const [x,y]=u([Y.x,Y.y]);
+        if(x< -60*s||x>432+60*s||y< -60*s||y>a+60*s)continue;
+        const [xx,xy,yx,yy,dx,dy]=Y.streetMatrix;
+        j=(a,b)=>u([xx*a+yx*b+dx,xy*a+yy*b+dy]);
+        i.save();i.transform(...Y.streetMatrix);
+      }
       let { shape: U, width: t1, depth: n1, doors: i1, u: s1, v: c1, corner: x1 } = Y,
         S1 = Y.vacant && !B.has(Y),
         b1 = o && Y === e.shop;
@@ -2703,6 +2712,7 @@ function o9(t, n, e, o) {
           ]);
         }
       }
+      if(Y.streetMatrix)i.restore();
     }
     i.restore();
   }
@@ -2745,8 +2755,9 @@ function o9(t, n, e, o) {
   ) {
     let F = new Set();
     for (let I of t.cityData.strips) {
-      let A = I.shops[0],
-        [j, N] = u([A.x, A.y]);
+      let A = I.shops[0];
+      if(A.mall)continue;
+      let [j, N] = u([A.x, A.y]);
       if (j < -120 || j > 552 || N < -120 || N > a + 120 || I.gap < 7.5) continue;
       let W = I.streetFlow(A.networkId).side;
       if (!W.stop || F.has(W.node)) continue;
@@ -3033,7 +3044,7 @@ function o9(t, n, e, o) {
         const rows=office?["星港大道","商办楼"]:["星港","艺术馆"];
         const size=s<1.6?10:s<2.4?11:12;
         const width=rows[0].length*size+(office?6:size+6),height=2*size+7;
-        for(const dx of [0,4,8,12,16]){
+        for(const dx of [0,4,8,12,16,20,24]){
           const x=j+dx;
           if(x+width/2>411||!Q(x,N,width,height))continue;
           for(const [row,text] of rows.entries())T(x,N+(row-.5)*(size+2),text,size,office?"#315e69":"#894220");

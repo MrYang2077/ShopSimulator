@@ -57,13 +57,32 @@ function mallPolyArea(poly){
     const [a,b]=poly[(i+1)%poly.length];return sum+x*b-y*a;
   },0))/2;
 }
-const mallAreaScale=.183*.18*4;
 function mallPosition(x,y){
   const a=.26917,c=Math.cos(a),s=Math.sin(a);
   return [543+x*c-y*s,422+x*s+y*c];
 }
 const doubleUnits = {8:[1,36,105,181],9:[1,33,103,179],10:[1,42,99,175],11:[1,45,102,165],12:[46,51,66,123]};
-function mallSite(){return mallPosition(19.5,-19);}
+function mallSite(){return [532,449];}
+function mallWorldPoint(x,y){
+  const [cx,cy]=mallSite(),c=Math.cos(mallAngle),s=Math.sin(mallAngle);
+  return [cx+((x-180)*c-(y-235)*s)*mallMetres,cy+((y-235)*c+(x-180)*s)*mallMetres];
+}
+// 以原地块边界和地图边界为两端，沿射线等比例重排中间的街区。
+// 地图外框保持 1000×1000，原有路口、门牌和步行节点的索引均不变。
+function mallDistrictProjection(){
+  const [ox,oy]=mallPosition(19.5,-19),[cx,cy]=mallSite();
+  const c=Math.cos(.26917),s=Math.sin(.26917);
+  const oldW=176,oldH=360*470*.183*.18*4/oldW;
+  const sx=470*mallMetres/oldW,sy=360*mallMetres/oldH;
+  return ([x,y])=>{
+    const dx=x-ox,dy=y-oy,u=dx*c+dy*s,v=dy*c-dx*s;
+    const inner=Math.max(1,2*Math.abs(u)/oldW,2*Math.abs(v)/oldH);
+    const outer=Math.max(dx/(1000-ox),-dx/ox,dy/(1000-oy),-dy/oy);
+    const weight=(1-outer)/(inner-outer);
+    return [x+weight*((cx-ox)*inner+(sx-1)*u*c-(sy-1)*v*s),
+            y+weight*((cy-oy)*inner+(sx-1)*u*s+(sy-1)*v*c)];
+  };
+}
 function mallPlan() {
   const plan = basePlans[2];
   // 会展城单独调整东侧艺术馆、办公楼与建筑标签，旧镜湖新区及路网索引保持原样。
@@ -93,8 +112,51 @@ function mallPlan() {
     const link=net.edges.findIndex(([a,b])=>(a===turn&&b!==door)||(b===turn&&a!==door));
     net.edges[link]=[turn,road.n,0];
   }
-  return {...plan,net,houses,units,title:"星港会展城", tag:"湖畔会展中心与星港汇",
-    places:[["星港汇商场","retail",...mallSite()], ...plan.places],
+  const project=mallDistrictProjection();
+  // 长路跨越扩建边界时加折点，与路边的步行网保持一致。
+  const avenue=([name,width,path])=>{
+    const line=[project(path[0])];
+    for(let i=1;i<path.length;i++){
+      const [x,y]=path[i-1],dx=path[i][0]-x,dy=path[i][1]-y;
+      const count=Math.ceil(Math.hypot(dx,dy)/12);
+      for(let j=1;j<=count;j++)line.push(project([x+dx*j/count,y+dy*j/count]));
+    }
+    return [name,width*.74,line];
+  };
+  const estates={};
+  for(const [name,e] of Object.entries(plan.estates)){
+    estates[name]={...e,ring:e.ring.map(project),walk:e.walk.map(project),center:project(e.center),
+      gates:e.gates.map(([x,y,a,label,road,w,u,v])=>[...project([x,y]),a,label,road,w,...project([u,v])])};
+  }
+  net.points=net.points.map(project);
+  // 旧艺术馆的内部步道及侧巷绕行新外墙，入口仍连接原来的街道节点。
+  const perimeter=[
+    [1756,28,477],[1757,38,-6],[1758,-4,36],[1759,132,-3],[1760,88,-3],[1761,36,-3],
+    [1779,270,-3],[1770,316,-3],[1771,362,43],
+    [2713,362,106],[2714,362,116],[2715,362,125],[2716,362,131],
+    [2717,361,138],[2718,363,418],[2720,361,105],[2721,364,243]
+  ];
+  for(const [id,x,y] of perimeter)net.points[id]=mallWorldPoint(x,y);
+  for(const [start,end,x,y] of [[1756,1758,-4,438],[1020,1021,-8,31]]){
+    const bend=net.points.push(mallWorldPoint(x,y))-1;
+    const link=net.edges.findIndex(([a,b])=>a===start&&b===end);
+    const owner=net.edges[link][2];
+    net.edges[link]=[start,bend,owner];
+    net.edges.push([bend,end,owner]);
+  }
+  const blocks=houses.map(([type,ring])=>[type,ring.map(project)]);
+  // 重新贴合东侧七栋楼的门与外墙。
+  for(const id of [207,208,209,210,2,1,0]){
+    const [,a,b]=blocks[id][1];
+    net.points[net.doors[id]]=a.map((v,j)=>(v+b[j])/2);
+  }
+  return {...plan,project,net,estates,houses:blocks,
+    units:units.map(([group,no,x,y,...rest])=>[group,no,...project([x,y]),...rest]),
+    avenues:plan.avenues.map(avenue),trees:plan.trees.map(project),
+    water:plan.water.map(r=>r.map(project)),parks:plan.parks.map(r=>r.map(project)),
+    patches:plan.patches.map(([type,r])=>[type,r.map(project)]),campus:plan.campus.map(r=>r.map(project)),
+    title:"星港会展城", tag:"湖畔会展中心与星港汇",
+    places:[["星港汇商场","retail",...mallSite()], ...plan.places.map(([n,k,x,y])=>[n,k,...project([x,y])])],
     attendance:{...plan.attendance, "星港汇商场":18600, "会展中心":9300}};
 }
 function venueSpec(map, id, area) {
@@ -123,6 +185,7 @@ function prepareVenues(strips, map, seed) {
       unit.width = w; unit.depth = depth; unit.area = w*depth;
       unit.title = "星港汇 " + (floor * 100 + room) + " 室";
       unit.kind = "商场内铺";
+      [unit.x,unit.y]=mallWorldPoint(...mallPlanUnits(floor)[room-1].label);
       unit.vacant = room === 1 || room === 2 + (seed + floor) % 6;
       unit.name = mallRestaurants[floor-1][room-1];
     } else {
@@ -144,19 +207,19 @@ function mallWalkDistance(a,b){
     const [px,py,v]=door(u);
     if(v&&(px<180)!==(x<180))return [x,py,Infinity];
     const lane=v?py:[101,369].reduce((r,s)=>Math.abs(s-py)<Math.abs(r-py)?s:r);
-    return [x,lane,Math.abs(px-x)*.352+Math.abs(py-lane)*.375];
+    return [x,lane,Math.abs(px-x)*mallMetres+Math.abs(py-lane)*mallMetres];
   };
   let best=Infinity;
   for(const x of [76,284])for(const y of [76,284]){
     const [,ay,ad]=point(a,x),[,by,bd]=point(b,y);
-    const via=h=>ad+bd+(.375*(Math.abs(ay-h)+Math.abs(by-h)))+.352*Math.abs(x-y);
+    const via=h=>ad+bd+(mallMetres*(Math.abs(ay-h)+Math.abs(by-h)))+mallMetres*Math.abs(x-y);
     if(a.floor!==b.floor)best=Math.min(best,via(235)+32*Math.abs(a.floor-b.floor)+(x===y?34:0));
-    else if(x===y)best=Math.min(best,ad+bd+.375*Math.abs(ay-by));
+    else if(x===y)best=Math.min(best,ad+bd+mallMetres*Math.abs(ay-by));
     else for(const h of [101,184,285,369])best=Math.min(best,via(h));
   }
   const [ax,ay,av]=door(a),[bx,by,bv]=door(b);
   if(a.floor===b.floor&&!av&&!bv&&Math.abs(ay-by)<30)
-    best=Math.min(best,.352*Math.abs(ax-bx)+.375*Math.abs(ay-by));
+    best=Math.min(best,mallMetres*Math.abs(ax-bx)+mallMetres*Math.abs(ay-by));
   mallRouteCache.set(key,best);
   return best;
 }
@@ -165,10 +228,11 @@ function mallFootfall(t,h,workday){
   const floor=t.floor,room=t.room??t.shop?.room??venueSpec(12,t.networkId,0)?.room;
   if(!room)return 1;
   const key=floor*100+room;
+  const reach=160; // 同步扩展商场引流半径，保留原内街邻铺的覆盖范围。
   if(!mallDrawCache.has(key)){
     const attractions=mallRetail(floor).map(({u})=>({
       sector:u.sector,d:mallWalkDistance({floor,room},u)
-    })).filter(item=>item.d<58);
+    })).filter(item=>item.d<reach);
     mallDrawCache.set(key,attractions);
   }
   let gain=0;
@@ -176,7 +240,7 @@ function mallFootfall(t,h,workday){
     const peak=sector==="market"?h>=16&&h<21:sector==="car"?!workday&&h>=12&&h<18:
       sector==="life"?(!workday||h>=17):h>=13&&h<18;
     const boost=sector==="market"?.25:sector==="car"?.14:.07;
-    gain+=boost*(1-d/58)*(peak?1:.32);
+    gain+=boost*(1-d/reach)*(peak?1:.32);
   }
   return 1+Math.min(.36,gain);
 }
@@ -219,7 +283,7 @@ function openMall(p,floor,view){
   };
   const zoom=(factor,x,y)=>{
     const old=mallProjection(view,p.H);
-    const scale=t4(view.scale*factor,1,3.5);
+    const scale=t4(view.scale*factor,1,5);
     const ratio=scale/view.scale;
     view.scale=scale;
     pan(((x??old.cx)-old.cx)*(1-ratio),((y??old.cy)-old.cy)*(1-ratio));
@@ -233,7 +297,7 @@ function openMall(p,floor,view){
       if(!nearest)return p.toast("本层目前没有可租的餐饮铺位");
       view.room=nearest.u.room;view.filter="";
       const cam=mallProjection(view,p.H),xy=cam.pixel(mallPlanUnits(view.floor)[view.room-1].label);
-      pan(cam.cx-xy[0],cam.cy-xy[1]);return;
+      pan(cam.cx-xy[0]-view.dx,cam.cy-xy[1]-view.dy);return;
     }
     if(p.walk.active){p.close();return p.walk.shop(strip,u);}
     if(state==="我的店")return p.workshop.open();

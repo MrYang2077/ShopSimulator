@@ -16,14 +16,41 @@ function test() {
     assert(lots.length);
     if(map.id===12){
       const site=mallSite(),ground=mallStreetProjection(site,1);
-      assert(Math.abs(mallPolyArea(ground.outline)/(mallPolyArea(mallShell)*.183*.18)-4)<1e-7);
-      for(const strip of cityData.strips)for(const u of strip.shops)
-        if(!u.mall)assert(!z5(ground.outline,u.x,u.y));
+      const footprintArea=mallPolyArea(ground.outline);
+      assert(footprintArea>=1000*1000/6);
+      assert(Math.abs(footprintArea-mallPolyArea(mallShell)*mallAreaScale)<1e-6);
+      assert(ground.outline.every(pt=>pt.every(n=>n>0&&n<1000)));
+      const district=i2[map.plan];
+      const outside=pt=>!z5(ground.outline,...pt);
+      const crosses=(a,b)=>ground.outline.some((c,i)=>{
+        const d=ground.outline[(i+1)%ground.outline.length];
+        const side=([x,y],[u,v],[p,q])=>(u-x)*(q-y)-(v-y)*(p-x);
+        return side(a,b,c)*side(a,b,d)<0 && side(c,d,a)*side(c,d,b)<0;
+      });
+      assert(district.net.points.every(outside));
+      for(const [a,b] of district.net.edges)
+        assert(!crosses(district.net.points[a],district.net.points[b]),"步行线路穿过商场 "+a+"-"+b);
+      for(const [name,,path] of district.avenues){
+        assert(path.every(outside),name);
+        assert(path.slice(1).every((pt,i)=>!crosses(path[i],pt)),name);
+      }
+      for(const strip of cityData.strips)for(const u of strip.shops){
+        if(u.mall){
+          const plan=mallPlanUnits(u.floor)[u.room-1];
+          assert(opsDist(ground.pixel(plan.label),[u.x,u.y])<1e-6);
+        }else{
+          const [a,b,c,d,e,f]=u.streetMatrix;
+          assert(a*d>b*c);
+          const corners=u.shape.map(([x,y])=>[a*x+c*y+e,b*x+d*y+f]);
+          assert(corners.every(outside));
+          assert(corners.every((p,i)=>!crosses(p,corners[(i+1)%corners.length])));
+          assert(z5(corners,u.x,u.y));
+        }
+      }
       for(const [,footprint] of i2[map.plan].houses){
         assert(footprint.every(pt=>!z5(ground.outline,...pt)));
         assert(ground.outline.every(pt=>!z5(footprint,...pt)));
       }
-      const district=i2[map.plan];
       for(const id of [0,1,2,207,208,209,210]){
         const {points,doors,edges}=district.net;
         const door=doors[id],pt=points[door],shape=district.houses[id][1];
@@ -41,7 +68,7 @@ function test() {
         if(zoom>=1.08)for(const id of [1,208]){
           const {x,y}=cityData.buildings[id];
           const px=center[0]+(x-site[0])*zoom,py=center[1]+(y-site[1])*zoom;
-          assert([0,4,8,12,16].some(dx=>!view.overlaps(px+dx,py,id===1?36:46,27)));
+          assert([0,4,8,12,16,20,24].some(dx=>!view.overlaps(px+dx,py,id===1?36:46,27)));
         }
         for(const unit of mallPlanUnits(1)){
           const point=view.pixel(unit.label),base=ground.pixel(unit.label);
@@ -84,7 +111,7 @@ function test() {
           const center=plans[i].label;
           assert.deepEqual(plans.map(p=>z5(p.poly,...center)),plans.map((_,j)=>i===j));
           for(const H of [700,920]){
-            for(const scale of [1,2.1,3.5]){
+            for(const scale of [1,2.1,3.5,5]){
               const view={scale,dx:scale===1?0:60,dy:scale===1?0:-55};
               const cam=mallProjection(view,H),point=cam.pixel(center);
               assert(opsDist(cam.world(...point),center)<1e-5);
@@ -104,6 +131,13 @@ function test() {
       assert.equal(brands.size,128);
       // 读取旧商场的市场记录并跑过交铺、重开，门牌和签约面积不能被新增商户挤走。
       const seed=Q4(12),s=K3(seed,12);
+      const old=new Play(),previous=K3(seed,12);
+      previous.roadEdition=2;
+      previous.archive=[{path:[[100,110],[110,125]],body:"原步行笔记"}];
+      old.load(previous);
+      assert(previous.archive[0].oldRoute);
+      assert.equal(previous.archive[0].body,"原步行笔记");
+      assert.equal(previous.roadEdition,Z4(12));
       const trial={s,cityData:i4(seed,[],{},12),get all(){return this.cityData.lots;}};
       ct(trial);
       const lease=trial.all.find(l=>l.mall),network=lease.shop.networkId;

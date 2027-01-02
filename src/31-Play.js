@@ -389,7 +389,7 @@ var H4 = "#e66415",
           n.leaseExtras ?? (n.leaseExtras = 0),
           n.payroll ?? (n.payroll = 0));
         let e = Z4(n.mapId);
-        if ((n.mapId === 8 || n.mapId === 9) && (n.roadEdition ?? 1) < e) {
+        if ([8,9,12].includes(n.mapId) && (n.roadEdition ?? 1) < e) {
           if (n.market && !n.originalListings?.length) {
             let a = new Set(n.openings);
             n.originalListings = Object.keys(n.market.shops)
@@ -405,6 +405,7 @@ var H4 = "#e66415",
             a.path && (a.oldRoute = !0);
           ((n.walks = {}),
             n.notes.unshift(
+              n.mapId===12 ? "星港汇已扩建，门牌与租约保留。旧路线可在笔记里查看并重新测距。" :
               "街道路网已更新，原有商铺和租约保留。门牌可能变化，旧路线请重新测距。",
             ));
         }
@@ -1183,7 +1184,7 @@ var H4 = "#e66415",
     }
     focusLot(n) {
       this.z = 4.6;
-      let [e, o] = n.shop.mall ? mallSite() : Z5(n, n.shop.u * 0.68, 1);
+      let [e, o] = n.mapId===12 ? [n.shop.x,n.shop.y] : Z5(n, n.shop.u * 0.68, 1);
       ((this.dx = 210 - e * this.z), (this.dy = (this.H - 206) * 0.5 - o * this.z), this.pan(0, 0));
     }
     pan(n, e) {
@@ -1620,6 +1621,7 @@ var H4 = "#e66415",
           () => {
             (this.close(), (this.card = !1), (this.z = Math.min(4.6, 316 / (-s.start * 2))));
             let [r, l] = Z5(s, 0, s.gap + 14);
+            if(i2[s.city].project)[r,l]=i2[s.city].project([r,l]);
             ((this.dx = 201 - r * this.z), (this.dy = this.H / 2 - l * this.z), this.pan(0, 0));
           },
         ]),
@@ -1921,7 +1923,7 @@ var H4 = "#e66415",
         let s = this.drawer.onMap && this.previewLot;
         if (s) {
           let { dx: r, dy: l, z: a } = this,
-            [c, h] = Z5(s, s.shop.u * 0.68, 1);
+            [c, h] = s.mapId===12 ? [s.shop.x,s.shop.y] : Z5(s, s.shop.u * 0.68, 1);
           ((this.z = 4.6),
             (this.dx = 216 - c * this.z),
             (this.dy = (o - Math.min(462, o * 0.61)) * 0.56 - h * this.z));

@@ -17,9 +17,10 @@ var Walking = class {
   }
   near() {
     let n = this.p;
+    const [x,y]=n.lot.mall?this.doors(n.lot,n.lot.shop)[0]:[n.lot.shop.x,n.lot.shop.y];
     ((n.z = 1.38),
-      (n.dx = 216 - n.lot.shop.x * n.z),
-      (n.dy = (n.H - 96) / 2 - n.lot.shop.y * n.z),
+      (n.dx = 216 - x * n.z),
+      (n.dy = (n.H - 96) / 2 - y * n.z),
       n.pan(0, 0));
   }
   reset() {

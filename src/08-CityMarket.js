@@ -30,6 +30,8 @@ function W7(t) {
     ) / 2,
   );
 }
+// 扩建后的楼层图每格对应 1.025 米。四层共用首层占地，计面积时不叠加楼层。
+const mallMetres=1.025, mallAreaScale=mallMetres**2, mallAngle=.26917+Math.PI/2;
 var i2 = [...basePlans, mountainPlan(), ruralPlan(), valleyPlan(), ancientPlan(), mallPlan()],
   q7 = { local: "邻里街铺", high: "主街商铺", bazaar: "老街门面", new: "新交付底商" },
   v3 = (t) =>
@@ -75,6 +77,7 @@ function dn(t, n = !1, e, o = 570) {
   let i = S2(t, e),
     s = i.plan,
     r = i2[s],
+    frontage = r.project ? basePlans[2] : r, // 旧档的街铺编号和门前条件仍按原图生成。
     l = s % 3,
     a = (z) => {
       let Z = Math.sin((z + 9973 * t) * 387.87) * 46821;
@@ -246,13 +249,13 @@ function dn(t, n = !1, e, o = 570) {
             O1 = [[d1, J + (x1 ?? n1)]];
           s1 && O1.push([s1 < 0 ? U : t1, J + (S1 ?? n1 + I1 * 0.65)]);
           let V1 = G * 32 + b1,
-            Y1 = o1 + " " + fn(r.avenues[_][2], w1, N1),
+            Y1 = o1 + " " + fn(frontage.avenues[_][2], w1, N1),
             B1 = Y1 + " 号",
             g2 = 1;
           for (; P.has(B1); ) B1 = Y1 + "-" + ++g2 + " 号";
           P.add(B1);
           let [N5, S5] = Z5(Q, d1, J + n1 - 1),
-            O5 = r.trees.some(([B5, j3]) => Math.hypot(B5 - N5, j3 - S5) < 1.8),
+            O5 = frontage.trees.some(([B5, j3]) => Math.hypot(B5 - N5, j3 - S5) < 1.8),
             $5 = Math.min(b1, C - 1 - b1) === 0,
             W1 = A + (O5 ? 0.044 : 0) - ($5 ? 0.018 : 0),
             J1 = (
@@ -304,6 +307,16 @@ function dn(t, n = !1, e, o = 570) {
       for (let U of Y) {
         let t1 = Y[U.i - 1]?.vacant;
         U.vacant = a(1e4 + 32 * G + U.i) < U.risk + (t1 ? (S === "new" ? 0.2 : 0.12) : 0);
+      }
+      if(r.project)for(const shop of Y){
+        // 将单铺的局部坐标映射到新街区，保留租约的米制尺寸。
+        const point=(u,v)=>r.project(Z5(Q,u,v));
+        const {u,v,width,depth}=shop;
+        [shop.x,shop.y]=point(u,v);
+        const along=point(u+width/2,v),back=point(u,v+depth/2);
+        const a=(along[0]-shop.x)*2/width,b=(along[1]-shop.y)*2/width;
+        const c=(back[0]-shop.x)*2/depth,d=(back[1]-shop.y)*2/depth;
+        shop.streetMatrix=[a,b,c,d,shop.x-a*u-c*v,shop.y-b*u-d*v];
       }
       return {
         ...Q,
@@ -558,7 +571,7 @@ function q3(t, n, e, o = -1) {
       shop: n,
       id: o,
       mapId: t.mapId,
-      position: n.mall ? mallSite() : [n.x, n.y],
+      position: [n.x, n.y],
       area: n.area,
       floor: n.floor, mall:n.mall, duplex:n.duplex,
       street: n.mall ? "星港汇 "+n.floor+"F" : t.street,
