@@ -1,6 +1,6 @@
-// 室外使用同一张首层平面图，沿街坊步道的长边转向。商场中心、面积和门牌不随镜头漂移。
+// 室外使用同一张首层平面图，长边与会展路平行。商场中心、面积和门牌不随镜头漂移。
 function mallStreetProjection(center,zoom){
-  // 与室内同一比例，长边顺星港大道。
+  // 与室内同一比例，北门朝星港大道。
   const c=Math.cos(mallAngle),s=Math.sin(mallAngle);
   const pixel=([x,y])=>{
     const dx=(x-180)*mallMetres*zoom,dy=(y-235)*mallMetres*zoom;
@@ -112,6 +112,12 @@ function drawMallPin(p,center,zoom,projection=mallStreetProjection(center,zoom),
   const areaHitIndex=p.hits.length;
   p.hits.push([titleX-titleW/2-(compact?0:21),titleY-(compact?26:12),titleW+(compact?0:21),compact?37:24,enter]);
   if(detailed){
+    const choices=tenants.map(({u,strip})=>()=>p.walk.active&&!u.retail?p.walk.shop(strip,u):
+      openMall(p,floor,{floor,scale:1,dx:0,dy:0,room:u.room,filter:""}));
+    if(zoom>=1.24)for(const [idx,plan] of plans.entries()){
+      const shape=plan.poly.map(pixel);
+      p.hits.splice(areaHitIndex,0,[...bounds,choices[idx],(x,y)=>z5(shape,x,y)]);
+    }
     const taken=compact?[[cx-10,titleY-28,20,20],[cx-titleW/2,titleY-8,titleW,19]]
       :[[cx-titleW/2-17,titleY-14,titleW+28,28]];
     const priority=[8,0,10,23,4,13,28,2,18,7,5,25];
@@ -132,12 +138,9 @@ function drawMallPin(p,center,zoom,projection=mallStreetProjection(center,zoom),
       taken.push(box);
       mallStreetPin(g,x,y-7,kind,r);
       mallStreetLabel(g,name,x,y+r+5,sz,col,tw);
-      const room=info.u.room;
-      const choose=()=>p.walk.active&&!info.u.retail?p.walk.shop(info.strip,info.u):openMall(p,floor,{floor,scale:1,dx:0,dy:0,room,filter:""});
       const shape=plan.poly.map(pixel);
-      // 名称与图标优先响应，点铺面色块也可以选铺。
-      p.hits.splice(areaHitIndex,0,[...bounds,choose,(x,y)=>z5(shape,x,y)]);
-      p.hits.push([...box,choose]);
+      if(zoom<1.24)p.hits.splice(areaHitIndex,0,[...bounds,choices[idx],(x,y)=>z5(shape,x,y)]);
+      p.hits.push([...box,choices[idx],(x,y)=>z5(shape,x,y)]);
     }
   }
   g.restore();

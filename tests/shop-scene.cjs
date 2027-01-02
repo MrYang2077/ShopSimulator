@@ -39,9 +39,11 @@ function test() {
           const plan=mallPlanUnits(u.floor)[u.room-1];
           assert(opsDist(ground.pixel(plan.label),[u.x,u.y])<1e-6);
         }else{
-          const [a,b,c,d,e,f]=u.streetMatrix;
-          assert(a*d>b*c);
-          const corners=u.shape.map(([x,y])=>[a*x+c*y+e,b*x+d*y+f]);
+          const corners=u.shape.map(pt=>Z5(strip,...pt));
+          for(const [i,pt] of corners.entries()){
+            const next=(i+1)%corners.length;
+            assert(Math.abs(opsDist(pt,corners[next])-opsDist(u.shape[i],u.shape[next]))<1e-6);
+          }
           assert(corners.every(outside));
           assert(corners.every((p,i)=>!crosses(p,corners[(i+1)%corners.length])));
           assert(z5(corners,u.x,u.y));
@@ -51,13 +53,40 @@ function test() {
         assert(footprint.every(pt=>!z5(ground.outline,...pt)));
         assert(ground.outline.every(pt=>!z5(footprint,...pt)));
       }
-      for(const id of [0,1,2,207,208,209,210]){
-        const {points,doors,edges}=district.net;
-        const door=doors[id],pt=points[door],shape=district.houses[id][1];
-        assert(!z5(ground.outline,...pt));
-        assert(opsDist(pt,shape[1].map((a,i)=>(a+shape[2][i])/2))<1e-6);
-        assert(edges.some(([a,b])=>a===door+1&&b!==door&&!z5(ground.outline,...points[b])));
-        assert.notDeepEqual(pt,basePlans[2].net.points[door]);
+      const {points,doors,edges,shops}=district.net;
+      const walk=E2(district).solve([shops[0][0]],Infinity);
+      assert(walk.every(Number.isFinite));
+      assert.equal(shops.length,372);
+      const boxes=[];
+      for(const [id,[,shape]] of district.houses.entries()){
+        const pt=points[doors[id]];
+        assert.equal(shape.length,4);
+        for(const [j,[x,y]] of shape.entries()){
+          const [u,v]=shape[(j+1)%4];
+          assert((x===u||y===v)&&Math.hypot(x-u,y-v)>=8,"楼体边界必须规整");
+        }
+        assert(opsDist(pt,shape[0].map((a,i)=>(a+shape[1][i])/2))<1e-6);
+        assert(edges.some(([a,b])=>a===doors[id]||b===doors[id]));
+        boxes.push(shape);
+      }
+      for(const strip of cityData.strips)for(const shop of strip.shops)
+        if(!shop.mall)boxes.push(shop.shape.map(pt=>Z5(strip,...pt)));
+      const bounds=boxes.map(poly=>{
+        const x=poly.map(p=>p[0]),y=poly.map(p=>p[1]);
+        return [Math.min(...x),Math.min(...y),Math.max(...x),Math.max(...y)];
+      });
+      for(const [i,[l,t,r,b]] of bounds.entries()){
+        assert(l>=0&&r<=1000&&t>=0&&b<=1000);
+        for(const [x,y,u,v] of bounds.slice(i+1))
+          assert(l>=u-1e-6||r<=x+1e-6||t>=v-1e-6||b<=y+1e-6,"街铺或楼房重叠 "+i);
+      }
+      for(const [a,b,k] of edges){
+        if(k!==-2)continue;
+        const [x,y]=points[a],[u,v]=points[b];
+        assert(x===u||y===v);
+        assert(district.avenues.some(([,width,[[l,t],[r,h]]])=>
+          Math.abs(width+3-opsDist(points[a],points[b]))<1e-6 &&
+          (x===u?t===h&&t===(y+v)/2&&x>=l&&x<=r:l===r&&l===(x+u)/2&&y>=t&&y<=h)));
       }
       for(const zoom of [.422,1.08,1.28,1.65,1.82,2.7,4.6]){
         const center=[211,355],view=mallStreetProjection(center,zoom);
@@ -65,7 +94,7 @@ function test() {
         assert(view.overlaps(...center,15,15));
         assert(!view.overlaps(view.bounds[0]-30,center[1],24,16));
         for(const [x,y] of view.outline)assert(view.overlaps(x,y,42,21));
-        if(zoom>=1.08)for(const id of [1,208]){
+        if(zoom>=1.08)for(const id of [1,cityData.buildings.length-1]){
           const {x,y}=cityData.buildings[id];
           const px=center[0]+(x-site[0])*zoom,py=center[1]+(y-site[1])*zoom;
           assert([0,4,8,12,16,20,24].some(dx=>!view.overlaps(px+dx,py,id===1?36:46,27)));
@@ -79,23 +108,26 @@ function test() {
         }
       }
       const units=cityData.strips.flatMap(s=>s.shops).filter(u=>u.mall);
-      assert.equal(new Set(units.map(u=>u.title)).size,32);
+      assert.equal(new Set(units.map(u=>u.title)).size,96);
       const allRooms=new Set(),brands=new Set();
       const mallPlayer={all:lots,cityData,s:{leases:{}}};
       for(let floor=1;floor<=4;floor++){
-        assert.equal(units.filter(u=>u.floor===floor).length,8);
+        assert.equal(units.filter(u=>u.floor===floor).length,24);
         const info=mallTenants({all:lots,cityData,s:{leases:{}}},floor);
         const plans=mallPlanUnits(floor);
-        assert.equal(info.length,32);
-        assert.equal(info.filter(u=>mallMatches(u,"零售")).length,24);
-        assert.equal(info.filter(u=>mallMatches(u,"餐饮")).length,8);
-        assert.equal(plans.length,32);
+        assert.equal(info.length,96);
+        assert.equal(info.filter(u=>mallMatches(u,"零售")).length,72);
+        assert.equal(info.filter(u=>mallMatches(u,"餐饮")).length,24);
+        assert.equal(plans.length,96);
+        assert.equal(info.filter(v=>v.state==="招租").length,6);
+        assert.equal(info.filter(v=>v.state==="招租"&&v.u.networkId>=308).length,4);
+        for(const plan of plans)for(const pt of plan.poly)assert(z5(mallShell,...pt));
         for(const [i,unit] of info.entries()){
           assert.equal(unit.code,floor*100+i+1);
           allRooms.add(unit.code);
           brands.add(unit.u.name);
           assert(!/包子|煎饼|果汁|小吃/.test(unit.u.name));
-          if(i<8){
+          if(!unit.u.retail){
             assert.equal(unit.u,units.find(u=>u.floor===floor&&u.room===i+1));
             assert.equal(D1[C5(unit.u.name)][1],2);
             assert(mallCoverPrice(unit.u)>=168);
@@ -120,15 +152,25 @@ function test() {
             }
           }
         }
-        for(const publicPt of [[180,234],[125,234],[235,234],[90,235],[270,235],[77,150]])
+        for(const publicPt of [[180,234],[125,234],[235,234],[90,235],[270,235],[56,150]])
           assert(!plans.some(plan=>z5(plan.poly,...publicPt)));
         const anchor=lots.find(l=>l.mall&&l.floor===floor&&l.area>=120);
         assert(anchor && anchor.shop.vacant);
         assert(w3(anchor,720).total>w3(anchor,540).total);
         assert.equal(e2(anchor.seed,anchor.shop.networkId,anchor.area,12).floor,floor);
       }
-      assert.equal(allRooms.size,128);
-      assert.equal(brands.size,128);
+      const origin=lots.find(l=>l.mall&&l.floor===1);
+      const walker=new Walking({lot:origin,s:{seed:0,mapId:12,time:570},z:1,H:740,dx:0,dy:0,pan(){}});
+      for(const shop of units){
+        if(shop===origin.shop)continue;
+        walker.shop(null,shop);
+        const route=walker.route();
+        assert(route.length>1&&v3(route)>0);
+        assert(Math.abs(v3(route)+walker.liftMetres-mallWalkDistance(origin.shop,shop))<=.51);
+        assert.deepEqual(route.at(-1),mallWorldPoint(...mallPlanUnits(shop.floor)[shop.room-1].door));
+      }
+      assert.equal(allRooms.size,384);
+      assert.equal(brands.size,384);
       // 读取旧商场的市场记录并跑过交铺、重开，门牌和签约面积不能被新增商户挤走。
       const seed=Q4(12),s=K3(seed,12);
       const old=new Play(),previous=K3(seed,12);
@@ -140,7 +182,15 @@ function test() {
       assert.equal(previous.roadEdition,Z4(12));
       const trial={s,cityData:i4(seed,[],{},12),get all(){return this.cityData.lots;}};
       ct(trial);
-      const lease=trial.all.find(l=>l.mall),network=lease.shop.networkId;
+      const lease=trial.all.find(l=>l.shop.networkId>=308),network=lease.shop.networkId;
+      const legacy=JSON.parse(JSON.stringify(s));
+      legacy.roadEdition=3;
+      const saved=trial.all.filter(l=>l.shop.networkId<308).map(l=>l.shop.networkId);
+      for(const id of Object.keys(legacy.market.shops))if(+id>=308)delete legacy.market.shops[id];
+      const migrated=new Play();
+      migrated.load(legacy);
+      assert.deepEqual(migrated.all.slice(0,saved.length).map(l=>l.shop.networkId),saved);
+      assert.equal(migrated.all.length,saved.length+16);
       s.market.shops[network]={phase:"let",name:"煎饼",since:s.time,next:s.time+30,history:[]};
       s.time+=65;
       ct(trial);

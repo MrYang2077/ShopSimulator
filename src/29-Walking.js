@@ -15,29 +15,36 @@ var Walking = class {
     let n = this.p;
     ((this.active = !0), (this.back = void 0), this.reset(), n.close(), (n.card = !1), this.near());
   }
+  marker(shop) {
+    return shop.mall?mallWorldPoint(...mallPlanUnits(shop.floor)[shop.room-1].door):this.doors(null,shop)[0];
+  }
   near() {
     let n = this.p;
-    const [x,y]=n.lot.mall?this.doors(n.lot,n.lot.shop)[0]:[n.lot.shop.x,n.lot.shop.y];
+    const [x,y]=n.lot.mall?this.marker(n.lot.shop):[n.lot.shop.x,n.lot.shop.y];
     ((n.z = 1.38),
       (n.dx = 216 - x * n.z),
       (n.dy = (n.H - 96) / 2 - y * n.z),
       n.pan(0, 0));
   }
   reset() {
+    this.mallTarget=undefined;
+    this.liftMetres=0;
     ((this.path = []), (this.end = void 0), (this.label = ""), (this.report = void 0), (this.previewMin = 0));
   }
-  select(n, e, o = 4) {
+  select(n, e, o = 4, target) {
     if ((this.reset(), (this.end = this.net.snap(n, o)), !this.end))
       this.p.toast("这里无法通行，请改选路边或出入口", "warn");
     else {
       this.label = e;
+      if(target?.mall)this.mallTarget=target;
       let pr = this.route();
-      this.previewMin = pr.length > 1 ? Math.max(1, Math.ceil(v3(pr) / 75)) : 0;
+      this.previewMin = pr.length > 1 ? Math.max(1, Math.ceil((v3(pr)+this.liftMetres) / 75)) : 0;
       let i = this.p,
-        s = this.end[0] * i.z + i.dx,
-        r = this.end[1] * i.z + i.dy;
+        pt = this.mallTarget?this.marker(this.mallTarget):this.end,
+        s = pt[0] * i.z + i.dx,
+        r = pt[1] * i.z + i.dy;
       (s < 25 || s > 408 || r < 85 || r > i.H - 172) &&
-        ((i.dx = 216 - i.z * this.end[0]), (i.dy = (i.H - 96) / 2 - i.z * this.end[1]), i.pan(0, 0));
+        ((i.dx = 216 - i.z * pt[0]), (i.dy = (i.H - 96) / 2 - i.z * pt[1]), i.pan(0, 0));
     }
   }
   tap(n, e) {
@@ -144,7 +151,7 @@ var Walking = class {
         )
       ],
       e.vacant ? e.title : e.title + " \xB7 " + e.name,
-      2,
+      2, e,
     );
   }
   fit() {
@@ -162,13 +169,23 @@ var Walking = class {
   route() {
     let n = this.p,
       e = n.lot;
-    return this.net.find(this.doors(e, e.shop), this.end, (o, i) => {
+    const start=e.shop,target=this.mallTarget;
+    this.liftMetres=0;
+    if(start.mall&&target){
+      this.liftMetres=32*Math.abs(start.floor-target.floor);
+      return mallPassage(start,target).path;
+    }
+    const street=this.net.find(this.doors(e, e.shop), this.end, (o, i) => {
       let s = this.net.points[o],
         r = this.net.points[i];
       return m0(this.net.plan, n.s.seed, n.s.mapId ?? 0, n.s.time, s, r)
         ? 1 / 0
         : Y4(this.net.plan, n.s.seed, n.s.mapId ?? 0, n.s.time, s, r);
     });
+    if(!street.length||!start.mall&&!target)return street;
+    const shop=target||start,entry={gate:mallRoomGate(shop.floor,shop.room),floor:1};
+    this.liftMetres=32*(shop.floor-1);
+    return target?[...street,...mallPassage(entry,target).path]:[...mallPassage(start,entry).path,...street];
   }
   measure() {
     let n = this.p,
@@ -179,7 +196,7 @@ var Walking = class {
       (this.reset(), n.toast("未找到可走的路线，请换个点", "warn"));
       return;
     }
-    let s = v3(i),
+    let s = v3(i)+this.liftMetres,
       r = Math.max(1, Math.ceil(s / 75));
     n.pay(r, 0) &&
       ((this.path = i),
@@ -198,11 +215,12 @@ var Walking = class {
           " 米 \xB7 " +
           r +
           " 分钟",
-        key: "路线/" + e.id + "/" + this.end.join(","),
+        key: "路线/" + e.id + "/" + this.end.join(",") + (this.mallTarget?"/"+this.mallTarget.networkId:""),
         origin: e.id,
         at: o,
         until: n.s.time,
         path: i,
+        liftMetres:this.liftMetres,
         environment: {
           label: B3(n.s.seed, n.s.mapId ?? 0, o),
           weather: H2(n.s.seed, n.s.mapId ?? 0, o).kind,
@@ -258,8 +276,8 @@ var Walking = class {
         n.text(f, u, g, 15, "white"),
         n.box(u - 3, p - 3, 6, 6, 3, d, "white"));
     };
-    (r(this.path[0] ?? this.doors(n.lot, n.lot.shop)[0], "起", "#108362"),
-      this.end && r(this.end, "终", "#e66628"),
+    (r(this.path[0] ?? this.marker(n.lot.shop), "起", "#108362"),
+      this.end && r(this.path[this.path.length-1]??(this.mallTarget?this.marker(this.mallTarget):this.end), "终", "#e66628"),
       n.box(10, 10, 412, 44, 18, "#fff9ee", "#744b38"),
       n.text("步行实测", 25, 33, 16, D, "left"),
       n.paper.text("从 " + s + " 出发", 112, 33, 15, X, "left", !0, 224));
@@ -311,7 +329,7 @@ var Walking = class {
       ),
       n.paper.text(
         c
-          ? v3(this.path) + " 米    \xB7    步行 " + (c.until - c.at) + " 分钟"
+          ? (v3(this.path)+(c.liftMetres??0)) + " 米    \xB7    步行 " + (c.until - c.at) + " 分钟"
           : this.end
             ? "可直接改点，按每分钟 75 米估算用时"
             : "点楼栋测到楼门（绿点），点院门只测到门口",

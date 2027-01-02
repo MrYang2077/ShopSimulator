@@ -397,6 +397,15 @@ var H4 = "#e66415",
               .filter((c) => !a.has(c))
               .sort((c, h) => c - h);
           }
+          // 新招租铺排在原挂牌和动态空铺之后，已保存的 lot.id 不能移动。
+          if(n.mapId===12 && n.market){
+            for(let id=mallExpansionStart;id<mallExpansionStart+64;id++){
+              const {floor,room}=venueSpec(12,id);
+              if(!mallVacant(n.seed,floor,room)||n.market.shops[id])continue;
+              n.openings.push(id);
+              n.market.shops[id]={phase:"empty",since:n.time,name:mallRestaurants[floor-1][room-1],history:[],next:0};
+            }
+          }
           for (let a of [
             ...n.archive,
             ...(n.folders ?? []).flatMap((c) => c.entries),
@@ -405,7 +414,7 @@ var H4 = "#e66415",
             a.path && (a.oldRoute = !0);
           ((n.walks = {}),
             n.notes.unshift(
-              n.mapId===12 ? "星港汇已扩建，门牌与租约保留。旧路线可在笔记里查看并重新测距。" :
+              n.mapId===12 ? "星港会展城已重建，保留原租约与商场房号，街铺地址有变化。旧路线可在笔记里查看并重新测距。" :
               "街道路网已更新，原有商铺和租约保留。门牌可能变化，旧路线请重新测距。",
             ));
         }
@@ -1621,7 +1630,6 @@ var H4 = "#e66415",
           () => {
             (this.close(), (this.card = !1), (this.z = Math.min(4.6, 316 / (-s.start * 2))));
             let [r, l] = Z5(s, 0, s.gap + 14);
-            if(i2[s.city].project)[r,l]=i2[s.city].project([r,l]);
             ((this.dx = 201 - r * this.z), (this.dy = this.H / 2 - l * this.z), this.pan(0, 0));
           },
         ]),

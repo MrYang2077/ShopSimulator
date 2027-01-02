@@ -1439,6 +1439,24 @@ function Be(t, n, e, o, i, s, r, l) {
     for (let R = 1; R < M - 1; R += 3.5)
       (d(R, _ + 0.75, 2.7, T - _ - 1.5, "#acd7bf"), f([R, J, R + 2.7, J], 0.42, "#fbeec2"));
     (h([0, _, M, _, M, J, 0, J], "#35454447"), f([0, J, M, J], 0.69, t9));
+  } else if(n===7 && /会展|会议|仓储|艺术馆/.test(r)){
+    // 展厅的玻璃采光带与仓库的浅色金属屋面；在楼体局部坐标内绘制。
+    const shed=s==="work", span=T-_;
+    d(0,_,M,span,shed?"#9fadb2":"#69928e");
+    d(.7,_+.6,M-1.4,span-1.2,shed?"#c4d1d3":"#c6ded2");
+    const bays=Math.max(2,Math.round(M/(shed?8:14)));
+    for(let k=0;k<bays;k++){
+      const x=M*k/bays,w=M/bays;
+      d(x+.7,_+.7,w-1.4,span-1.4,shed?"#d7e0dd":"#dfebdc");
+      d(x+w*.5,_+.7,w*.5-.7,span-1.4,shed?"#bcccd0":"#bfd6ce");
+      if(c>.76){
+        const glass=w*(shed?.28:.52),left=x+(w-glass)/2;
+        d(left,_+span*.17,glass,span*.66,"#678e90");
+        d(left+.35,_+span*.17+.3,glass-.7,span*.66-.6,l?"#ffe6ae":"#98c8c4");
+        for(let j=_+span*.17;j<T-span*.16;j+=3.2)f([left,j,left+glass,j],.32,"#fffce4");
+      }
+    }
+    d(M*.35,_,M*.3,1.15,shed?"#c48854":"#45877e");
   } else if (O) {
     (d(0, _, M, T - _, Z), d(0.47, _ + 0.5, M - 0.94, T - _ - 1, "#cad4c9"));
     for (let S = 1; S < M - 1.8; S += 3)
@@ -2128,7 +2146,7 @@ function o9(t, n, e, o) {
         m(F, "#619e91", 0.85, !0));
     }
   e.city === 3 && Fe(i, s, r, l, a, f);
-  let O = t.cityData.places.filter((F) => F.estate && g(F.estate.ring)),
+  let O = t.cityData.places.filter((F) => F.estate && F.name!=="星港汇商场" && g(F.estate.ring)),
     z = (F) =>
       F === "home"
         ? ["#d7e7bf", "#397660"]
@@ -2141,7 +2159,7 @@ function o9(t, n, e, o) {
               : ["#d2e5e4", "#416e82"];
   for (let F of O) {
     let { ring: I } = F.estate;
-    (e.city !== 3 || F.name !== "云岚山景区") && (m(I, z(F.type)[0], 0), p && Oe(p, f, I));
+    (e.city !== 3 || F.name !== "云岚山景区") && !(e.city===7&&F.type==="park") && (m(I, z(F.type)[0], 0), p && Oe(p, f, I));
     let A = I.map(u);
     t.hits.unshift([
       0,
@@ -2444,15 +2462,14 @@ function o9(t, n, e, o) {
     }
   }
   for (let F of t.cityData.strips) {
+    if (mall && F.shops.every(shop=>shop.mall)) continue;
     let [I, A] = u([F.cx, F.cy]);
-    if (!mall && (I < -160 * s || I > 432 + 160 * s || A < -160 * s || A > a + 160 * s)) continue;
+    if (I < -160 * s || I > 432 + 160 * s || A < -160 * s || A > a + 160 * s) continue;
     let j = (Y, U) => u(Z5(F, Y, U)),
       N = F.gap,
       W = F.start,
       H = -1;
-    i.save();
-    if(!mall){i.translate(F.cx,F.cy);i.rotate(F.a);}
-    if (F.sid === 0 && e.city < 3) {
+    if ((i.save(), i.translate(F.cx, F.cy), i.rotate(F.a), F.sid === 0 && e.city < 3)) {
       let Y = F.city % 3;
       if (Y === 0) {
         (i.save(), i.translate(-35, -55));
@@ -2539,7 +2556,7 @@ function o9(t, n, e, o) {
         T(...j(28, -N - 20), ["教学楼", "听雨园", "展览厅"][Y], 13, "#624333", !1, E(F.a));
     }
     if (
-      !mall && s >= 1.3 &&
+      s >= 1.3 &&
       (F.pair < 0 || F.sid < F.pair) &&
       F.shops.length > 1 &&
       !F.shops.some((Y) => Y.corner) &&
@@ -2549,16 +2566,9 @@ function o9(t, n, e, o) {
         b(W - 1.8, -0.2, -2 * W + 3.6, 0.4, "#fff6e5"));
       for (let Y = W - 1.6; Y < -W + 2; Y += 2.15) b(Y, -0.56, 0.38, 1.1, "#776853");
     }
-    if (!mall && F.estate && s > 1.25) for (let Y of F.shops) b(Y.left, N + Y.rear, Y.width, 1, "#6ba489");
+    if (F.estate && s > 1.25) for (let Y of F.shops) b(Y.left, N + Y.rear, Y.width, 1, "#6ba489");
     for (let Y of F.shops) {
       if (Y.mall) continue;
-      if(Y.streetMatrix){
-        const [x,y]=u([Y.x,Y.y]);
-        if(x< -60*s||x>432+60*s||y< -60*s||y>a+60*s)continue;
-        const [xx,xy,yx,yy,dx,dy]=Y.streetMatrix;
-        j=(a,b)=>u([xx*a+yx*b+dx,xy*a+yy*b+dy]);
-        i.save();i.transform(...Y.streetMatrix);
-      }
       let { shape: U, width: t1, depth: n1, doors: i1, u: s1, v: c1, corner: x1 } = Y,
         S1 = Y.vacant && !B.has(Y),
         b1 = o && Y === e.shop;
@@ -2712,7 +2722,6 @@ function o9(t, n, e, o) {
           ]);
         }
       }
-      if(Y.streetMatrix)i.restore();
     }
     i.restore();
   }
@@ -3037,23 +3046,6 @@ function o9(t, n, e, o) {
       if ((F === 0) !== A.center || A.place) continue;
       let [j, N] = u([A.x, A.y]);
       if (M1.has(A.group) || (!A.center && s < 1.2)) continue;
-      if(mall&&(A.group==="星港大道商办楼"||A.group==="星港艺术馆")){
-        // 东侧两组建筑沿会展路排成窄列，分两行居中标注，不跨越整条道路。
-        if(s<1.08)continue;
-        const office=A.group==="星港大道商办楼";
-        const rows=office?["星港大道","商办楼"]:["星港","艺术馆"];
-        const size=s<1.6?10:s<2.4?11:12;
-        const width=rows[0].length*size+(office?6:size+6),height=2*size+7;
-        for(const dx of [0,4,8,12,16,20,24]){
-          const x=j+dx;
-          if(x+width/2>411||!Q(x,N,width,height))continue;
-          for(const [row,text] of rows.entries())T(x,N+(row-.5)*(size+2),text,size,office?"#315e69":"#894220");
-          t.hits.push([x-width/2,N-height/2,width,height,()=>t.building(I)]);
-          M1.add(A.group);
-          break;
-        }
-        continue;
-      }
       let W = s < 0.67 ? 10 : s < 1.6 ? 12 : 14,
         H = A.group + (s >= 2.5 ? " " + A.code : ""),
         Y = H.length * W;

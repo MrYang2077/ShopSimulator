@@ -1,6 +1,5 @@
 // 铺位仍使用原路网的 networkId。旧街区不改门牌顺序和合同面积。
 const largeMinArea = 120;
-const mallUnits = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,175,176,177,178,245,246,307,105,106,107,108,109,110,111,225,226,227,228];
 const mallWing = ["名品与展车","设计师时装","生活与科技","云端宴飨"];
 // 01–08 沿用餐饮租约编号，09–32 是商场自持的主力店和零售专柜。
 const mallRestaurants=[
@@ -9,6 +8,13 @@ const mallRestaurants=[
   ["琥珀和牛","金陵宴","山海铁板烧","望潮蟹宴","沐云泰餐","春山精进","翡翠潮宴","璞石炉端烧"],
   ["星河宴会厅","云巅粤宴","天际法餐","臻品海鲜","庭院会席","玺宴烤鸭","暮光牛排","御景私房菜"]
 ];
+// 33–48 为新增餐饮，保留 09–32 原有零售房号。
+for(const [i,menu] of [
+  "珑岸粤菜 兰圃私宴 暖风西餐 沧澜海鲜 澜湾法餐 桥畔牛排 珠江茶楼 晓月怀石 锦官川菜 松亭和牛 千岛寿司 霁光意餐 渔港蟹宴 碧海板前 榕庭潮宴 海棠烤鸭",
+  "花序法餐 绣园粤府 春水寿司 熹光泰餐 绮梦板前 金桂和牛 藤屋炭烧 夏栖花胶鸡 顾园私宴 渡口江鲜 羽衣西餐 绣坊茶楼 秋庭怀石 艺廊牛排 北苑海鲜 观澜淮扬",
+  "知味烤鸭 蓝港海鲜 楠木铁板烧 银杏西餐 木槿寿司 青瓦私宴 江上蟹宴 云舟板前 春禾粤菜 未央和牛 四季泰餐 南山炭烧 灯塔法餐 微光潮宴 千寻牛排 远洋江鲜",
+  "华灯宴会厅 云海私宴 摘星法餐 望月烤鸭 星屿板前 天穹牛排 南风海鲜 锦绣潮宴 明珠粤府 云间怀石 北斗和牛 峰顶蟹宴 天际茶楼 星幕会席 宴山河 星桥铁板烧"
+].entries())menu.split(" ").forEach((name,j)=>mallRestaurants[i][32+j]=name);
 // 商场竞品仅用正餐品类估算出餐能力。实际消费抽样和盈亏另按高端餐饮客单计算。
 const mallDiningKinds=new Map(mallRestaurants.flat().map(name=>[name,
   /和牛|炭烧|铁板|牛排|烤鸭|炉端/.test(name)?35:/海鲜|江鲜|蟹宴|寿司|板前|怀石/.test(name)?50:
@@ -34,6 +40,16 @@ const mallRetailNames=[
     ["lux","瑰宝玉器","臻藏名酒","恒星腕表","金玉珠宝"],["beauty","山泉水疗","香氛会所"]
   ]
 ];
+// 每个楼层按主题增加六组专柜，各组八个品牌。
+for(const [i,[brands,departments]] of [
+  ["海蓝 映月 锦川 玖光 梵影 洛雅 昭华 铂森","lux珠宝 lux腕表 beauty香氛 fashion礼服 lux皮具 beauty美妆"],
+  ["松间 弥生 听雨 苏绣 织羽 霜林 百鸟 栖云","fashion女装 fashion男装 fashion鞋履 fashion运动 lux箱包 beauty护理"],
+  ["奇点 云图 知新 光域 晨星 林语 沐光 悦享","tech数码 tech音响 tech影像 life家居 life书屋 life玩具"],
+  ["宇宙 星环 七色 飞跃 鹿鸣 天光 蓝鲸 青空","life乐园 life剧场 life健身 life艺廊 life琴行 life陶艺"]
+].entries())for(const dept of departments.split(" ")){
+  const sector=dept.match(/^[a-z]+/)[0];
+  mallRetailNames[i].push([sector,...brands.split(" ").map(b=>b+dept.slice(sector.length))]);
+}
 const mallSectors={
   car:["汽车展厅","试驾预约与新车展示","周末午后家庭客较多"],
   market:["大型商超","进口食材、酒水与生鲜","傍晚采购客会经过周边店铺"],
@@ -46,7 +62,7 @@ const mallSectors={
 function mallRetail(floor){
   const plans=mallPlanUnits(floor);
   return mallRetailNames[floor-1].flatMap(([sector,...names])=>names.map(name=>({sector,name}))).map(({sector,name},i)=>{
-    const room=i+9,code=floor*100+room,plan=plans[room-1];
+    const room=i<24?i+9:i+25,code=floor*100+room,plan=plans[room-1];
     const area=Math.round(mallPolyArea(plan.poly)*mallAreaScale);
     const u={mall:true,retail:true,sector,floor,room,title:"星港汇 "+code+" 室",name,area};
     return {u,state:"营业",area:String(area),code};
@@ -57,109 +73,20 @@ function mallPolyArea(poly){
     const [a,b]=poly[(i+1)%poly.length];return sum+x*b-y*a;
   },0))/2;
 }
-function mallPosition(x,y){
-  const a=.26917,c=Math.cos(a),s=Math.sin(a);
-  return [543+x*c-y*s,422+x*s+y*c];
-}
 const doubleUnits = {8:[1,36,105,181],9:[1,33,103,179],10:[1,42,99,175],11:[1,45,102,165],12:[46,51,66,123]};
-function mallSite(){return [532,449];}
+function mallSite(){return [500,500];}
 function mallWorldPoint(x,y){
   const [cx,cy]=mallSite(),c=Math.cos(mallAngle),s=Math.sin(mallAngle);
   return [cx+((x-180)*c-(y-235)*s)*mallMetres,cy+((y-235)*c+(x-180)*s)*mallMetres];
 }
-// 以原地块边界和地图边界为两端，沿射线等比例重排中间的街区。
-// 地图外框保持 1000×1000，原有路口、门牌和步行节点的索引均不变。
-function mallDistrictProjection(){
-  const [ox,oy]=mallPosition(19.5,-19),[cx,cy]=mallSite();
-  const c=Math.cos(.26917),s=Math.sin(.26917);
-  const oldW=176,oldH=360*470*.183*.18*4/oldW;
-  const sx=470*mallMetres/oldW,sy=360*mallMetres/oldH;
-  return ([x,y])=>{
-    const dx=x-ox,dy=y-oy,u=dx*c+dy*s,v=dy*c-dx*s;
-    const inner=Math.max(1,2*Math.abs(u)/oldW,2*Math.abs(v)/oldH);
-    const outer=Math.max(dx/(1000-ox),-dx/ox,dy/(1000-oy),-dy/oy);
-    const weight=(1-outer)/(inner-outer);
-    return [x+weight*((cx-ox)*inner+(sx-1)*u*c-(sy-1)*v*s),
-            y+weight*((cy-oy)*inner+(sx-1)*u*s+(sy-1)*v*c)];
-  };
-}
-function mallPlan() {
-  const plan = basePlans[2];
-  // 会展城单独调整东侧艺术馆、办公楼与建筑标签，旧镜湖新区及路网索引保持原样。
-  const houses=plan.houses.slice(),units=plan.units.slice();
-  // 只复制本图的节点和边，沿会展路人行道接回原路网，门口编号不变。
-  const net={...plan.net,points:plan.net.points.slice(),edges:plan.net.edges.slice()};
-  const streetNodes=new Set();
-  for(const [a,b,type] of net.edges)if(type===-1){streetNodes.add(a);streetNodes.add(b);}
-  const pavement=net.points.map((pt,n)=>({pt,n})).filter(({pt:[px,py],n})=>{
-    const dx=px-543,dy=py-422,a=.26917;
-    const u=dx*Math.cos(a)+dy*Math.sin(a);
-    return u>141&&u<153&&streetNodes.has(n);
-  });
-  for(const [i,id] of [207,208,209,210,2,1,0].entries()){
-    const x=112,y=-85+i*19;
-    const ring=[[0,0],[23,0],[23,16],[6,16],[6,13],[0,13]].map(([u,v])=>mallPosition(x+u,y+v));
-    houses[id]=[houses[id][0],ring];
-    const entry=units[id].slice();
-    [entry[2],entry[3]]=mallPosition(x+12,y+8);
-    units[id]=entry;
-    const door=net.doors[id],turn=door+1;
-    net.points[door]=mallPosition(x+23,y+8);
-    const target=mallPosition(146,y+8);
-    const dist=({pt})=>Math.hypot(pt[0]-target[0],pt[1]-target[1]);
-    const road=pavement.reduce((a,b)=>dist(a)<dist(b)?a:b);
-    net.points[turn]=mallPosition(138,y+8);
-    const link=net.edges.findIndex(([a,b])=>(a===turn&&b!==door)||(b===turn&&a!==door));
-    net.edges[link]=[turn,road.n,0];
-  }
-  const project=mallDistrictProjection();
-  // 长路跨越扩建边界时加折点，与路边的步行网保持一致。
-  const avenue=([name,width,path])=>{
-    const line=[project(path[0])];
-    for(let i=1;i<path.length;i++){
-      const [x,y]=path[i-1],dx=path[i][0]-x,dy=path[i][1]-y;
-      const count=Math.ceil(Math.hypot(dx,dy)/12);
-      for(let j=1;j<=count;j++)line.push(project([x+dx*j/count,y+dy*j/count]));
-    }
-    return [name,width*.74,line];
-  };
-  const estates={};
-  for(const [name,e] of Object.entries(plan.estates)){
-    estates[name]={...e,ring:e.ring.map(project),walk:e.walk.map(project),center:project(e.center),
-      gates:e.gates.map(([x,y,a,label,road,w,u,v])=>[...project([x,y]),a,label,road,w,...project([u,v])])};
-  }
-  net.points=net.points.map(project);
-  // 旧艺术馆的内部步道及侧巷绕行新外墙，入口仍连接原来的街道节点。
-  const perimeter=[
-    [1756,28,477],[1757,38,-6],[1758,-4,36],[1759,132,-3],[1760,88,-3],[1761,36,-3],
-    [1779,270,-3],[1770,316,-3],[1771,362,43],
-    [2713,362,106],[2714,362,116],[2715,362,125],[2716,362,131],
-    [2717,361,138],[2718,363,418],[2720,361,105],[2721,364,243]
-  ];
-  for(const [id,x,y] of perimeter)net.points[id]=mallWorldPoint(x,y);
-  for(const [start,end,x,y] of [[1756,1758,-4,438],[1020,1021,-8,31]]){
-    const bend=net.points.push(mallWorldPoint(x,y))-1;
-    const link=net.edges.findIndex(([a,b])=>a===start&&b===end);
-    const owner=net.edges[link][2];
-    net.edges[link]=[start,bend,owner];
-    net.edges.push([bend,end,owner]);
-  }
-  const blocks=houses.map(([type,ring])=>[type,ring.map(project)]);
-  // 重新贴合东侧七栋楼的门与外墙。
-  for(const id of [207,208,209,210,2,1,0]){
-    const [,a,b]=blocks[id][1];
-    net.points[net.doors[id]]=a.map((v,j)=>(v+b[j])/2);
-  }
-  return {...plan,project,net,estates,houses:blocks,
-    units:units.map(([group,no,x,y,...rest])=>[group,no,...project([x,y]),...rest]),
-    avenues:plan.avenues.map(avenue),trees:plan.trees.map(project),
-    water:plan.water.map(r=>r.map(project)),parks:plan.parks.map(r=>r.map(project)),
-    patches:plan.patches.map(([type,r])=>[type,r.map(project)]),campus:plan.campus.map(r=>r.map(project)),
-    title:"星港会展城", tag:"湖畔会展中心与星港汇",
-    places:[["星港汇商场","retail",...mallSite()], ...plan.places.map(([n,k,x,y])=>[n,k,...project([x,y])])],
-    attendance:{...plan.attendance, "星港汇商场":18600, "会展中心":9300}};
+function mallVacant(seed,floor,room){
+  return room<=8 ? room===1 || room===2+(seed+floor)%6 : (room-33+floor+Math.floor(seed/6))%4===0;
 }
 function venueSpec(map, id, area) {
+  if(map===12 && id>=mallExpansionStart && id<mallExpansionStart+64){
+    const index=id-mallExpansionStart;
+    return {mall:true,floor:1+Math.floor(index/16),room:33+index%16};
+  }
   const pos = map === 12 ? mallUnits.indexOf(id) : -1;
   if (pos >= 0) return {mall:true, floor:1 + Math.floor(pos / 8), room:pos%8+1};
   if (!doubleUnits[map]) return null;
@@ -178,15 +105,15 @@ function prepareVenues(strips, map, seed) {
     Object.assign(unit,spec);
     if (spec.mall) {
       const {floor,room} = spec;
-      const w = room === 1 ? 15 : room === 5 ? 12 : 6 + ((room + floor) % 4);
-      const depth = room === 1 ? 14 : room === 5 ? 12 : 8 + ((room * 3 + floor) % 5);
+      const w = room>=41 ? 12+room%4 : room === 1 ? 15 : room === 5 ? 12 : 6 + ((room + floor) % 4);
+      const depth = room>=41 ? 10+room%3 : room === 1 ? 14 : room === 5 ? 12 : 8 + ((room * 3 + floor) % 5);
       unit.shape = [[0,0],[w,0],[w,depth],[0,depth]];
       unit.doors = [[w/2,0]];
       unit.width = w; unit.depth = depth; unit.area = w*depth;
       unit.title = "星港汇 " + (floor * 100 + room) + " 室";
       unit.kind = "商场内铺";
       [unit.x,unit.y]=mallWorldPoint(...mallPlanUnits(floor)[room-1].label);
-      unit.vacant = room === 1 || room === 2 + (seed + floor) % 6;
+      unit.vacant = mallVacant(seed,floor,room);
       unit.name = mallRestaurants[floor-1][room-1];
     } else {
       unit.kind = spec.duplex ? "双层整租" : spec.floor === 2 ? "二楼单铺" : "一层大铺";
@@ -197,31 +124,47 @@ function prepareVenues(strips, map, seed) {
     }
   }
 }
-// 按门到门的走廊长度计算距离。四条横廊由两侧内街相接，跨层从扶梯换层。
+// 内街实测、竞品距离和零售引流共用同一条路线。以通道中线为准，跨层走东西两处客梯。
 const mallRouteCache=new Map();
-function mallWalkDistance(a,b){
-  const key=[a.floor,a.room,b.floor,b.room].join("/");
-  if(mallRouteCache.has(key))return mallRouteCache.get(key);
-  const door=u=>mallPlanUnits(u.floor)[u.room-1].door;
-  const point=(u,x)=>{
-    const [px,py,v]=door(u);
-    if(v&&(px<180)!==(x<180))return [x,py,Infinity];
-    const lane=v?py:[101,369].reduce((r,s)=>Math.abs(s-py)<Math.abs(r-py)?s:r);
-    return [x,lane,Math.abs(px-x)*mallMetres+Math.abs(py-lane)*mallMetres];
+function mallPassage(a,b){
+  const lanes=[60,122,179,291,348,410];
+  const access=u=>{
+    if(u.gate!=null){
+      const [x,y]=mallExits[u.gate];
+      return [[x,y],[[180,60],[180,410],[56,235],[304,235]][u.gate]];
+    }
+    const [x,y,v]=mallPlanUnits(u.floor)[u.room-1].door;
+    const h=lanes.reduce((p,q)=>Math.abs(y-p)<Math.abs(y-q)?p:q);
+    return [[x,y],v?[x<180?56:304,y]:[x,h]];
   };
-  let best=Infinity;
-  for(const x of [76,284])for(const y of [76,284]){
-    const [,ay,ad]=point(a,x),[,by,bd]=point(b,y);
-    const via=h=>ad+bd+(mallMetres*(Math.abs(ay-h)+Math.abs(by-h)))+mallMetres*Math.abs(x-y);
-    if(a.floor!==b.floor)best=Math.min(best,via(235)+32*Math.abs(a.floor-b.floor)+(x===y?34:0));
-    else if(x===y)best=Math.min(best,ad+bd+mallMetres*Math.abs(ay-by));
-    else for(const h of [101,184,285,369])best=Math.min(best,via(h));
+  const [start,p]=access(a),[end,q]=access(b);
+  const length=path=>path.slice(1).reduce((sum,pt,i)=>sum+D3(path[i],pt),0);
+  const shorter=(a,b)=>length(a)<=length(b)?a:b;
+  function via([x,y],[u,h]){
+    const vertical=(x===56||x===304),other=(u===56||u===304);
+    if(vertical&&other){
+      if(x===u)return [[x,y],[u,h]];
+      return lanes.map(j=>[[x,y],[x,j],[u,j],[u,h]]).reduce(shorter);
+    }
+    const paths=[56,304];
+    if(y<=179&&h<=179||y>=291&&h>=291)paths.push(180);
+    if(y===h)return [[x,y],[u,h]];
+    return paths.filter(k=>(!vertical||k===x)&&(!other||k===u))
+      .map(k=>[[x,y],[k,y],[k,h],[u,h]]).reduce(shorter);
   }
-  const [ax,ay,av]=door(a),[bx,by,bv]=door(b);
-  if(a.floor===b.floor&&!av&&!bv&&Math.abs(ay-by)<30)
-    best=Math.min(best,mallMetres*Math.abs(ax-bx)+mallMetres*Math.abs(ay-by));
-  mallRouteCache.set(key,best);
-  return best;
+  const inside=a.floor===b.floor?via(p,q):[56,304].map(x=>{
+    const lift=[x,235];
+    return [...via(p,lift),[x===56?79:281,235],...via(lift,q)];
+  }).reduce(shorter);
+  const path=[start,...inside,end].filter((pt,i,list)=>!i||D3(pt,list[i-1])>1e-6)
+    .map(pt=>mallWorldPoint(...pt));
+  return {path,metres:length(path)+32*Math.abs(a.floor-b.floor)};
+}
+function mallWalkDistance(a,b){
+  if(a.floor===b.floor&&a.room===b.room)return 0;
+  const key=(a.floor*100+a.room)*1000+b.floor*100+b.room;
+  if(!mallRouteCache.has(key))mallRouteCache.set(key,mallPassage(a,b).metres);
+  return mallRouteCache.get(key);
 }
 const mallDrawCache=new Map();
 function mallFootfall(t,h,workday){

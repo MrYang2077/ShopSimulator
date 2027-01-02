@@ -335,7 +335,8 @@ function G8(t) {
               : y.replace("稻香农品", "农品");
         a(110, p / 2 - 2, 100, 33, k + " \u203A", t.time, v || w ? "#ffdf8c" : l1, X, 14);
       }
-      let x = t.cityData.strips.reduce((v, w) => v + w.shops.length, 0);
+      let x = t.cityData.strips.reduce((v, w) => v + w.shops.length, 0)
+        + (t.cityData.retail?.reduce((sum,floor)=>sum+floor.length,0)??0);
       n.text(
         x + " 间门面 \xB7 " + c + " 空铺 \xB7 " + t.transfers.length + " 转让",
         18,

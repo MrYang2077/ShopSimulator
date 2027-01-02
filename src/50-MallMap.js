@@ -1,37 +1,51 @@
-// 星港汇室内导览。四层共用垂直交通核，分铺线随楼层变化。坐标只用于导览，装修仍取租约轮廓。
-const mallShell=[[0,40],[40,0],[315,0],[360,45],[360,424],[314,470],[38,470],[0,432]];
-const mallExits=[[175,0,0,"东门"],[196,470,Math.PI,"西门"],[0,235,-Math.PI/2,"北门"],[360,235,Math.PI/2,"南门"]];
-const mallLayouts=new Map();
+// 星港汇各层共用走廊与客梯，餐饮位置随楼层变化。导览和步行使用地图坐标，装修仍取租约轮廓。
+function mallRoomGate(floor,room){
+  const [x,y]=mallPlanUnits(floor)[room-1].door;
+  return mallExits.map(([a,b])=>Math.abs(x-a)+Math.abs(y-b)).reduce(
+    (best,d,i,dist)=>d<dist[best]?i:best,0);
+}
 function mallPlanUnits(floor){
   if(mallLayouts.has(floor))return mallLayouts.get(floor);
-  const plans=Array(32);
-  // 门号按原合同固定。外圈主力店、临街店和两条内街围绕挑空中庭。
+  const plans=Array(96);
   function unit(room,l,t,r,b,edge,corner=0){
     const x=(l+r)/2,y=(t+b)/2;
-    const poly=corner===1?[[l,t+37],[l+37,t],[r,t],[r,b],[l,b]]:
-      corner===2?[[l,t],[r-42,t],[r,t+42],[r,b],[l,b]]:
-      corner===3?[[l,t],[r,t],[r,b-42],[r-42,b],[l,b]]:
-      corner===4?[[l,t],[r,t],[r,b],[l+35,b],[l,b-35]]:[[l,t],[r,t],[r,b],[l,b]];
+    const poly=corner===1?[[l,t+13],[l+13,t],[r,t],[r,b],[l,b]]:
+      corner===2?[[l,t],[r-13,t],[r,t+13],[r,b],[l,b]]:
+      corner===3?[[l,t],[r,t],[r,b-13],[r-13,b],[l,b]]:
+      corner===4?[[l,t],[r,t],[r,b],[l+13,b],[l,b-13]]:[[l,t],[r,t],[r,b],[l,b]];
     const door=edge==="W"?[l,y,1]:edge==="E"?[r,y,1]:[x,edge==="N"?t:b,0];
-    plans[room-1]={poly,door,label:[x,y+(corner?(corner<=2?10:-10):0)],width:r-l,height:b-t};
+    plans[room-1]={poly,door,label:[x,y],width:r-l,height:b-t};
   }
-  const cut=([2,0,3,-2])[floor-1];
-  const row=(rooms,edges,top,bottom,side,first=0,last=0)=>{
-    rooms.forEach((room,i)=>unit(room,edges[i]+1,top,edges[i+1]-1,bottom,side,
-      i===0?first:i===rooms.length-1?last:0));
+  // 外环四面共 40 间，中央十字轴留出四座门厅。
+  let retail=13;
+  const next=()=>{
+    if(retail===33)retail=49;
+    return retail++;
   };
-  // 首层东北翼连排展车，西北翼整租给大型超市。
-  unit(9,5,5,165,91+cut,"S",1);
-  row([10,11,12,2],[183,227+cut,268,309,356],5,91+cut,"S",0,2);
-  row([6,22,23],[4,62,115+cut,180],379+cut,465,"N",4);
-  row([24,25,26,7],[209,243,276+cut,308,356],379+cut,465,"N",0,3);
-  for(const [i,[top,bottom]] of [[111,167],[169,222],[248,300],[302,359]].entries()){
-    unit([1,13,14,8][i],5,top,68,bottom,"E");
-    unit([3,15,16,5][i],292,top,355,bottom,"W");
+  for(let q=0;q<4;q++){
+    const east=q%2,south=q>=2;
+    const l=east?190:5,t=south?418:5;
+    for(let i=0;i<5;i++){
+      const room=i===2?q+1:i===(east?4:0)?q+9:next();
+      const corner=room===q+9?[1,2,4,3][q]:0;
+      const cuts=east?[0,32,64,96,126,165]:[0,39,69,101,133,165];
+      unit(room,l+cuts[i],t,l+cuts[i+1]-1.4,t+47,south?"N":"S",corner);
+      const b=(south?247:68)+i*31;
+      unit(i===2?q+5:next(),east?312:5,b,east?355:48,b+29.6,east?"W":"E");
+    }
   }
-  for(const [i,[top,bottom,edge]] of [[112,175,"N"],[294,358,"S"]].entries()){
-    row(i?[27,28,29]:[17,18,19],[84,116+cut,147,180],top,bottom,edge);
-    row(i?[30,31,32]:[20,21,4],[180,212,244+cut,276],top,bottom,edge);
+  // 四个内街组团各 14 间，前后两排背靠背，所有门面都朝向通道。
+  for(let q=0;q<4;q++){
+    const l=q%2?189:64,t=q>=2?294:68;
+    for(const [j,dy] of [0,24,61,85].entries()){
+      const count=j===0||j===3?3:4;
+      const dining=(floor+q+j)%count;
+      for(let k=0;k<count;k++){
+        const room=k===dining?33+q*4+j:next();
+        const a=l+k*108/count;
+        unit(room,a,t+dy,a+108/count-1.3,t+dy+23,j%2?"S":"N");
+      }
+    }
   }
   mallLayouts.set(floor,plans);
   return plans;
@@ -74,7 +88,7 @@ function mallSymbol(info){
 }
 // 室内外共用檐口、条窗和雨棚，经营状态与图例始终取同一套颜色。
 function mallFacade(g,info,plan,selected,m,night=false){
-  const {poly,line,rect}=shopArt(g);
+  const {poly,line}=shopArt(g);
   const [fill,border,ink]=mallPalette(info);
   const edge=t4(.9/m,.56,1.55);
   poly(plan.poly,selected?"#c3e6ff":fill,selected?"#1675d3":border,selected?2.7:edge);
@@ -92,13 +106,6 @@ function mallFacade(g,info,plan,selected,m,night=false){
     for(let i=0;i<rim.length;i++){
       const a=rim[i],b=rim[(i+1)%rim.length];
       line([a,b],b[0]>a[0]?"#fff4cf":"#72402d44",edge);
-    }
-  }
-  if(plan.width>100){
-    for(let j=0;j<3;j++){
-      const x=37+j*37;
-      rect(x,15,29,10,"#a2c5bf",1,"#668780",edge);
-      for(let k=6;k<29;k+=6)line([[x+k,15],[x+k,25]],"#fff7de",edge);
     }
   }
   if(m<1.25)return;
@@ -137,7 +144,7 @@ function mallPublicSpace(g,floor,street=false){
   poly(shell.map(([x,y])=>[x+2,y+4]),"#70401f40","#70401f22",3);
   poly(shell,"#fff4d9","#926a4d",2);
   poly(shell.map(([x,y])=>[180+(x-180)*.984,235+(y-235)*.984]),null,"#d7b487",1);
-  for(const x of [76,284])for(const y of [102,182,286,368]){
+  for(const x of [56,304])for(const y of [91,155,205,265,315,379]){
     rect(x-4.5,y-4.5,9,9,"#d5b78a",2,"#fff9ef",1);
     dot(x+1,y+1,4.6,"#99745255");
     dot(x,y,4.2,"#658856");
@@ -196,18 +203,21 @@ function mallPublicSpace(g,floor,street=false){
 }
 
 function mallSurroundings(g){
-  const {poly,line,rect}=shopArt(g);
+  const {line,rect}=shopArt(g);
   const walk="#fff8e9",edge="#dfcbad",block="#ecdbbf";
-  // 室外街区压低对比度，商场外轮廓和店内走廊保持清楚。
+  // 四条主路与街区图同向，避免室内导览在入口处显示虚构的斜街。
   for(let x=-480;x<=750;x+=112)for(let y=-550;y<=1060;y+=128)
     if(x<-120||x>400||y<-140||y>540)rect(x,y,98,104,block,6,edge,.9);
-  for(const pts of [[[-500,-53],[90,-53],[420,-53],[810,-120]],[[-80,-450],[-80,449],[-170,760]],[[423,-400],[423,420],[540,680]],[[-320,529],[780,529]]]){
-    line(pts,"#d3c7b7",26);line(pts,walk,23);line(pts,"#f9ebcc",1.5);
+  const city=i2[7],[cx,cy]=mallSite();
+  const local=([x,y])=>[180+(x-cx)/mallMetres,235+(y-cy)/mallMetres];
+  for(const [,width,path] of city.avenues){
+    const pts=path.map(local);
+    line(pts,"#d3c7b7",width+3);line(pts,walk,width);line(pts,"#f9ebcc",1.5);
   }
-  poly([[-60,-26],[16,-26],[-22,20],[-22,94],[-60,104]],"#d1e7d6");
-  poly([[361,494],[405,445],[430,504],[324,504]],"#d6ead8");
-  for(const pts of [[[-19,380],[-19,445],[26,490],[155,490]],[[201,-20],[322,-20],[380,38],[380,228]]])
-    line(pts,"#f9fbf6",6);
+  for(const pt of city.trees){
+    const [x,y]=local(pt);
+    if(x>=-25&&x<=385&&y>=-32&&y<=502)rect(x-2.8,y-2.8,5.6,5.6,"#abc698",2.8);
+  }
 }
 function mallMapUnit(g,info,plan,selected,muted,m){
   const {rect}=shopArt(g),{state,code,u}=info;
@@ -217,25 +227,19 @@ function mallMapUnit(g,info,plan,selected,muted,m){
   g.save();
   if(muted)g.globalAlpha=.35;
   mallFacade(g,info,plan,selected,m);
-  const detail=m>=1.32,k=t4(1/m,.4,1.14);
-  const title=available?(state==="招租"?"招租":u.name):open?u.name:state;
-  const shade=selected?"#135584":ink;
-  const symbol=mallSymbol(info);
-  const textWidth=plan.width-3;
-  const split=title.length>=4&&textWidth<44*k;
-  const hasSymbol=open||available||state==="我的店";
-  if(hasSymbol){
-    const yy=y-(detail?18:split?13:10)*k;
-    mallStreetPin(g,x,yy,symbol,7.3*k);
-  }
-  const mid=y+(detail?0:hasSymbol?8:0)*k;
-  const size=(plan.width>=58?12:10.6)*k;
-  if(split){
-    const n=Math.ceil(title.length/2);
-    mallLabel(g,title.slice(0,n),x,mid-5.3*k,size,shade,textWidth,700);
-    mallLabel(g,title.slice(n),x,mid+5.3*k,size,shade,textWidth,700);
-  }else mallLabel(g,title,x,mid,size,shade,textWidth,700);
-  if(detail)mallLabel(g,String(code),x,y+17*k,10*k,shade,textWidth,500);
+  const title=open?u.name:state,shade=selected?"#135584":ink;
+  const [a,b,v]=plan.door;
+  const px=x+(v?Math.sign(x-a)*1.7:0),py=y+(v?0:Math.sign(y-b)*1.7);
+  const w=(plan.width-(v?6:3))*m,h=(plan.height-(v?3:6))*m;
+  const k=1/m;
+  if(w>=43&&h>=31){
+    const detail=h>=51;
+    mallStreetPin(g,px,py-(detail?15:7)*k,mallSymbol(info),6.8*k);
+    mallLabel(g,title,px,py+(detail?2:9)*k,Math.min(13,w/title.length)*k,shade,w*k,700);
+    if(detail)mallLabel(g,String(code),px,py+17*k,10.5*k,shade,w*k,500);
+  }else if(available&&w>=19){
+    mallLabel(g,title,px,py,Math.min(12,w/2)*k,shade,w*k,700);
+  }else mallStreetPin(g,px,py,mallSymbol(info),Math.min(8,h*.41,w*.4)*k);
   if(selected){
     const north=Math.min(...plan.poly.map(p=>p[1]));
     const bottom=Math.max(...plan.poly.map(p=>p[1]));
